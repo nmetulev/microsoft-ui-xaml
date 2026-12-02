@@ -126,6 +126,8 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         WMC1011 = 1011,
         WMC1012 = 1012,
         WMC1013 = 1013,
+        // Compiler service (EnableXamlHotReloadCodegen): the change needs the running app to restart.
+        WMC1015 = 1015,
 
         // x:Bind 1100 - 1200
         WMC1110 = 1110,

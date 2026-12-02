@@ -84,6 +84,8 @@ where the previous one stopped; after a new build, the session files are ignored
 - On a save: pass 1 for the changed pages, compile the C# (the tool's own Roslyn workspace), pass 2 with the new
   assembly image, then apply the C# update and hand the `.xbf` to WinUI.
 - After applying an update, call the app's `MetadataUpdateHandler`s (`ClearCache`), as `dotnet watch` does.
+- Error `WMC1015` means the change needs the app to restart: its `XamlTypeInfo` has a type or member the change renamed
+  or removed. Nothing is wrong with the service; keep it running, and restart the app from a new build.
 - After restarting the app from a new build, nothing: the service notices the build's new `build.txt`.
 - After the service exits or is killed, start another on the same build's inputs; it continues the session.
 
