@@ -182,6 +182,42 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             }
         }
 
+        // EnableXamlHotReloadCodegen, compiler service: the app keeps the types and members it looked up, and .NET hot reload
+        // can't remove them, so ones this compile no longer collected are added back before KeepTypeOrder and KeepMemberOrder;
+        // otherwise the others would be renumbered under the app. typeByName finds a type by its full name, or returns null
+        // (a generic type comes back with the type that uses it). Returns the first one that isn't back, or null.
+        internal string KeepEntries(IList<string> typeOrder, IList<string> memberOrder, Func<string, Type> typeByName, Func<Type, XamlType> xamlTypeOf)
+        {
+            Func<string, Type> find = name => _typeTable.FirstOrDefault(t => t.StandardName == name)?.UnderlyingType ??
+                new[] { name, "System." + name }.Select(typeByName).FirstOrDefault(t => t != null && GetFullGenericNestedName(t, ProgrammingLanguage.IdlWinRT, false) == name);
+            HashSet<string> types = TypeNames();
+            foreach (Type type in typeOrder.Where(n => !types.Contains(n)).Select(find).Where(t => t != null).ToList())
+            {
+                AddType(xamlTypeOf(type));
+            }
+            HashSet<string> members = MemberKeys();
+            foreach (string key in memberOrder.Where(k => !members.Contains(k)).ToList())
+            {
+                int dot = key.LastIndexOf('.');
+                Type type = find(key.Substring(0, dot));
+                XamlType xamlType = type == null ? null : xamlTypeOf(type);
+                string name = key.Substring(dot + 1);
+                // GetMember skips read-only properties; XamlTypeInfo has them too.
+                XamlMember member = xamlType?.GetAllMembers().FirstOrDefault(m => m.Name == name) ?? xamlType?.GetAttachableMember(name);
+                if (member != null)
+                {
+                    AddMember(AddType(xamlType), member);
+                }
+            }
+            types = TypeNames();
+            members = MemberKeys();
+            return typeOrder.FirstOrDefault(n => !types.Contains(n)) ?? memberOrder.FirstOrDefault(k => !members.Contains(k));
+        }
+
+        private HashSet<string> TypeNames() => new HashSet<string>(_typeTable.Select(t => t.StandardName), StringComparer.Ordinal);
+
+        private HashSet<string> MemberKeys() => new HashSet<string>(_userMemberInfo.Select(MemberKey), StringComparer.Ordinal);
+
         internal static string MemberKey(InternalXamlUserMemberInfo member)
         {
             return member.DeclaringType.StandardName + "." + member.Name;

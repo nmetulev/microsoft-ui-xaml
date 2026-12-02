@@ -1798,6 +1798,14 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 bool keepsTypeOrder = IsHotReloadCodegen && IsServiceCompile && !IsPass1;
                 if (keepsTypeOrder)
                 {
+                    string lost = _typeInfoCollector.SchemaInfo.KeepEntries(ServiceHistory.TypeOrder, ServiceHistory.MemberOrder,
+                        _schemaContext.TypeResolver.GetTypeByFullName, _schemaContext.GetXamlType);
+                    if (lost != null)
+                    {
+                        LogError("XamlCompiler", ErrorCode.WMC9999, null, ProjectPath, 0, 0, 0, 0,
+                            $"The running app's XamlTypeInfo has '{lost}', which this compile can't keep. Restart the app to apply this change.");
+                        return false;
+                    }
                     _typeInfoCollector.SchemaInfo.KeepTypeOrder(ServiceHistory.TypeOrder);
                     _typeInfoCollector.SchemaInfo.KeepMemberOrder(ServiceHistory.MemberOrder);
                 }

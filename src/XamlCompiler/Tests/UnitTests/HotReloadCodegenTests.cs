@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -340,6 +341,59 @@ namespace UnitTests
             {
                 Directory.Delete(outputFolder, recursive: true);
             }
+        }
+
+        [TestMethod]
+        public void HotReloadService_KeepsXamlTypeInfoNumbersWhenACustomTypeIsNoLongerUsed()
+        {
+            // The build's page used both classes; after a save it uses only one. The service puts the other back, so every
+            // type and member the app has keeps its number (WinUI keeps calling the accessors it looked up).
+            const string build = @"
+<Page x:Class='MyStuff.MyPage' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:lib='using:LibManagedDll'>
+    <Page.Resources>
+        <lib:MyStringListClass x:Key='a' MyListCount='1' />
+        <lib:MyDictionaryClass x:Key='b' MyDictionaryCount='2' />
+    </Page.Resources>
+</Page>";
+            string saved = build.Replace("<lib:MyStringListClass x:Key='a' MyListCount='1' />", "<lib:MyDataClass x:Key='a' MyProperty='1' />");
+            DirectUISchemaContext schema = _testHelper.LoadSchema(SchemaMode.ManagedRuntime | SchemaMode.LoadUserDll);
+            var context = new CodeGeneratorProjectContext(new Version(KnownVersions.Latest), "HotReloadKeepEntries");
+            Func<object, string> typeInfo = s => string.Join(Environment.NewLine, _testHelper.GenerateTypeInfo(false, new XamlSchemaCodeInfo(s), context.ProjectInfo,
+                new ClassName("MyStuff.App"), CodeGenLanguage.CSharp).Select(f => f.Contents));
+            Func<string, List<string>> accessors = code => Regex.Matches(code, @"\b(?:get|set|Activate)_\d+_\w+").Cast<Match>().Select(m => m.Value).Distinct().ToList();
+
+            object built = _testHelper.CollectTypes(build, schema).SchemaInfo.Instance;
+            MethodInfo memberKey = built.GetType().GetMethod("MemberKey", BindingFlags.NonPublic | BindingFlags.Static);
+            List<string> types = ((System.Collections.IEnumerable)built.GetType().GetProperty("TypeTableFromAllAssemblies").GetValue(built)).Cast<object>()
+                .Select(t => (string)t.GetType().GetProperty("StandardName").GetValue(t)).ToList();
+            List<string> members = ((System.Collections.IEnumerable)built.GetType().GetProperty("UserMemberInfo").GetValue(built)).Cast<object>()
+                .Select(m => (string)memberKey.Invoke(null, new[] { m })).ToList();
+            List<string> app = accessors(typeInfo(built));
+
+            object compiled = _testHelper.CollectTypes(saved, schema).SchemaInfo.Instance;
+            Type schemaInfoType = compiled.GetType();
+            MethodInfo keepEntries = schemaInfoType.GetMethod("KeepEntries", BindingFlags.NonPublic | BindingFlags.Instance);
+            Func<string, Type> typeByName = schema.TypeResolver.GetTypeByFullName;
+            MethodInfo getXamlType = schema.Instance.GetType().GetMethod("GetXamlType", new[] { typeof(Type) });
+            Type xamlTypeOfType = keepEntries.GetParameters()[3].ParameterType;
+            ParameterExpression typeParameter = Expression.Parameter(typeof(Type));
+            Delegate xamlTypeOf = Expression.Lambda(xamlTypeOfType,
+                Expression.Convert(Expression.Call(Expression.Constant(schema.Instance), getXamlType, typeParameter), xamlTypeOfType.GetGenericArguments()[1]), typeParameter).Compile();
+
+            object lost = keepEntries.Invoke(compiled, new object[] { types, members, typeByName, xamlTypeOf });
+            Assert.IsNull(lost, $"{lost} isn't back");
+            schemaInfoType.GetMethod("KeepTypeOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(compiled, new object[] { types });
+            schemaInfoType.GetMethod("KeepMemberOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(compiled, new object[] { members });
+            List<string> service = accessors(typeInfo(compiled));
+
+            CollectionAssert.IsSubsetOf(app, service, "renumbered or lost: " + string.Join(", ", app.Except(service)));
+            Assert.IsTrue(service.Any(a => a.EndsWith("_MyDataClass_MyProperty", StringComparison.Ordinal)), string.Join(", ", service));
+
+            // Without putting them back (before the fix), keeping the order alone renumbers what follows the unused class.
+            object orderOnly = _testHelper.CollectTypes(saved, schema).SchemaInfo.Instance;
+            schemaInfoType.GetMethod("KeepTypeOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(orderOnly, new object[] { types });
+            schemaInfoType.GetMethod("KeepMemberOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(orderOnly, new object[] { members });
+            Assert.IsTrue(app.Except(accessors(typeInfo(orderOnly))).Any());
         }
 
         private static byte[] CompileImage(string code)
