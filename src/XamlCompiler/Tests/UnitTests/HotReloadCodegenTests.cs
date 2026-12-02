@@ -143,6 +143,22 @@ namespace UnitTests
         }
 
         [TestMethod]
+        public void HotReloadService_ACompileKeepsNoTypesForTheNext()
+        {
+            // TypeForCodeGen caches per XamlType. A compiler that stays loaded (the compiler service) kept every compile's types,
+            // and with them every build of the project's assembly it read, alive through it (T2-001).
+            DirectUISchemaContext schema = _testHelper.LoadSchema(SchemaMode.ManagedRuntime | SchemaMode.LoadUserDll);
+            object xamlType = schema.GetXamlType(schema.TypeResolver.GetTypeByFullName("LibManagedDll.MyDataClass")).Instance;
+            Type extensions = new ProxyHelper("Microsoft.UI.Xaml.Markup.Compiler.CodeGen.TypeForCodeGenExtensionMethods").GetMethod("CSharpName", BindingFlags.Public | BindingFlags.Static).DeclaringType;
+            extensions.GetMethod("CSharpName").Invoke(null, new[] { xamlType });
+            var cache = (System.Collections.IDictionary)extensions.GetField("cache", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            Assert.IsTrue(cache.Count > 0);
+
+            InstanceCacheManager.ClearCache();
+            Assert.AreEqual(0, cache.Count);
+        }
+
+        [TestMethod]
         public void HotReloadService_KeptMembersSurviveADesignTimeBuild()
         {
             string outputFolder = Path.Combine(Path.GetTempPath(), "HotReloadTests", Guid.NewGuid().ToString("N"));

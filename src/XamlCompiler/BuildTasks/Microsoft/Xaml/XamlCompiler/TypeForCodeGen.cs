@@ -87,7 +87,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.CodeGen
 
     public static class TypeForCodeGenExtensionMethods
     {
-        static Dictionary<XamlType, TypeForCodeGen> cache = new Dictionary<XamlType, TypeForCodeGen>();
+        // Cleared after every compile, like the compiler's other caches: a long-lived compiler (the compiler service) must not
+        // keep, or hand to a later compile, the types of an earlier one.
+        static Dictionary<XamlType, TypeForCodeGen> cache = new Core.InstanceCache<XamlType, TypeForCodeGen>();
 
         private static TypeForCodeGen GetTypeForCodeGen(this XamlType type)
         {
