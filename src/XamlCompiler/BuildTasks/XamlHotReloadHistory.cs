@@ -152,6 +152,13 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         {
             Set(CodeName(_buildOutputFolder, buildPath), text, () => text);
         }
+
+        // The session's text of a generated file if a compile changed it from the build's, or else null.
+        public string SessionGeneratedText(string buildPath)
+        {
+            string text = GeneratedText(buildPath);
+            return text == ReadIfExists(Path.Combine(_folder, CodeName(_buildOutputFolder, buildPath))) ? null : text;
+        }
         // Copies a generated file the build just wrote (or kept). Returns the copy's path.
         public static string WriteGeneratedText(string outputFolder, string buildPath)
         {

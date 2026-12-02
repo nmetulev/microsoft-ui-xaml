@@ -315,6 +315,43 @@ namespace UnitTests
         }
 
         [TestMethod]
+        public void HotReloadService_ReturnsTheSessionsXamlTypeInfoUntilABuild()
+        {
+            // RW-009: a save's compile regenerated XamlTypeInfo for a type the page now uses, but the save was cancelled, so
+            // the app doesn't have it. The next compiles know the type and don't regenerate it; they still return it.
+            string outputFolder = Path.Combine(Path.GetTempPath(), "HotReloadTests", Guid.NewGuid().ToString("N"));
+            string typeInfo = Path.Combine(outputFolder, "XamlTypeInfo.g.cs");
+            var history = new ProxyHelper("Microsoft.UI.Xaml.Markup.Compiler.XamlHotReloadHistory");
+            string folder = Path.Combine(outputFolder, "XamlHotReload");
+            Action build = () =>
+            {
+                File.WriteAllText(typeInfo, "build type info");
+                history.GetStaticMethod("WriteGeneratedText").Invoke(null, new object[] { outputFolder, typeInfo });
+                history.GetStaticMethod("WriteBaseline").Invoke(null, new object[] { folder });
+            };
+            Func<object, string> session = h => (string)h.GetType().GetMethod("SessionGeneratedText").Invoke(h, new object[] { typeInfo });
+            try
+            {
+                Directory.CreateDirectory(outputFolder);
+                build();
+                object service = history.CreateInstance(new object[] { outputFolder });
+                Assert.IsNull(session(service), "the app has the build's");
+
+                service.GetType().GetMethod("SetGeneratedText").Invoke(service, new object[] { typeInfo, "type info with NewBadge" });
+                service.GetType().GetMethod("Save").Invoke(service, null);
+                Assert.AreEqual("type info with NewBadge", session(service));
+                Assert.AreEqual("type info with NewBadge", session(history.CreateInstance(new object[] { outputFolder })), "a restarted service");
+
+                build();
+                Assert.IsNull(session(history.CreateInstance(new object[] { outputFolder })), "a build starts again");
+            }
+            finally
+            {
+                Directory.Delete(outputFolder, recursive: true);
+            }
+        }
+
+        [TestMethod]
         public void HotReloadService_ABuildWithoutThePropertyLeavesTheSessionAlone()
         {
             string outputFolder = Path.Combine(Path.GetTempPath(), "HotReloadTests", Guid.NewGuid().ToString("N"));

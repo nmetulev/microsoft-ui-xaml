@@ -128,6 +128,13 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 {
                     KnownTypeInfo = typeInfo;
                 }
+                // The app may not have the XamlTypeInfo an earlier compile returned (a save cancelled or failed after it):
+                // every pass 2 returns the session's until a build.
+                string typeInfoPath = Path.Combine(_buildOutputFolder, KnownStrings.XamlTypeInfo + ".g.cs");
+                if (result.Success && _history != null && !result.Files.ContainsKey(typeInfoPath) && _history.SessionGeneratedText(typeInfoPath) is string sessionTypeInfo)
+                {
+                    result.Files[typeInfoPath] = sessionTypeInfo;
+                }
             }
             _history?.Save();
             result.ElapsedMs = clock.Elapsed.TotalMilliseconds;
