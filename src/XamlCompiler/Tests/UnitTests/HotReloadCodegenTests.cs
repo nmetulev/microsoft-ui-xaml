@@ -450,7 +450,18 @@ namespace UnitTests
             Delegate xamlTypeOf = Expression.Lambda(xamlTypeOfType,
                 Expression.Convert(Expression.Call(Expression.Constant(schema.Instance), getXamlType, typeParameter), xamlTypeOfType.GetGenericArguments()[1]), typeParameter).Compile();
 
-            object lost = keepEntries.Invoke(compiled, new object[] { types, members, typeByName, xamlTypeOf });
+            // Check only (a compile that doesn't generate XamlTypeInfo): nothing is added; a type or member the C# no longer has
+            // is reported (RF-004).
+            object checkedOnly = _testHelper.CollectTypes(saved, schema).SchemaInfo.Instance;
+            Func<object, int> typeCount = s => ((System.Collections.IEnumerable)schemaInfoType.GetProperty("TypeTableFromAllAssemblies").GetValue(s)).Cast<object>().Count();
+            int collected = typeCount(checkedOnly);
+            object missing = keepEntries.Invoke(checkedOnly, new object[] { types, members, typeByName, xamlTypeOf, false });
+            Assert.IsNull(missing, $"{missing} exists");
+            Assert.AreEqual(collected, typeCount(checkedOnly));
+            Assert.AreEqual("LibManagedDll.GoneClass", keepEntries.Invoke(checkedOnly, new object[] { types.Concat(new[] { "LibManagedDll.GoneClass" }).ToList(), members, typeByName, xamlTypeOf, false }));
+            Assert.AreEqual("LibManagedDll.MyDataClass.GoneProperty", keepEntries.Invoke(checkedOnly, new object[] { types, members.Concat(new[] { "LibManagedDll.MyDataClass.GoneProperty" }).ToList(), typeByName, xamlTypeOf, false }));
+
+            object lost = keepEntries.Invoke(compiled, new object[] { types, members, typeByName, xamlTypeOf, true });
             Assert.IsNull(lost, $"{lost} isn't back");
             schemaInfoType.GetMethod("KeepTypeOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(compiled, new object[] { types });
             schemaInfoType.GetMethod("KeepMemberOrder", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(compiled, new object[] { members });

@@ -186,14 +186,24 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         // can't remove them, so ones this compile no longer collected are added back before KeepTypeOrder and KeepMemberOrder;
         // otherwise the others would be renumbered under the app. typeByName finds a type by its full name, or returns null
         // (a generic type comes back with the type that uses it). Returns the first one that isn't back, or null.
-        internal string KeepEntries(IList<string> typeOrder, IList<string> memberOrder, Func<string, Type> typeByName, Func<Type, XamlType> xamlTypeOf)
+        // keep false (a compile that doesn't generate XamlTypeInfo): only checks that each one still exists, generic types and
+        // their members through the members that use them.
+        internal string KeepEntries(IList<string> typeOrder, IList<string> memberOrder, Func<string, Type> typeByName, Func<Type, XamlType> xamlTypeOf, bool keep = true)
         {
             Func<string, Type> find = name => _typeTable.FirstOrDefault(t => t.StandardName == name)?.UnderlyingType ??
                 new[] { name, "System." + name }.Select(typeByName).FirstOrDefault(t => t != null && GetFullGenericNestedName(t, ProgrammingLanguage.IdlWinRT, false) == name);
             HashSet<string> types = TypeNames();
-            foreach (Type type in typeOrder.Where(n => !types.Contains(n)).Select(find).Where(t => t != null).ToList())
+            foreach (string typeName in typeOrder.Where(n => !types.Contains(n)).ToList())
             {
-                AddType(xamlTypeOf(type));
+                Type type = find(typeName);
+                if (type == null && !keep && !typeName.Contains("<"))
+                {
+                    return typeName;
+                }
+                if (type != null && keep)
+                {
+                    AddType(xamlTypeOf(type));
+                }
             }
             HashSet<string> members = MemberKeys();
             foreach (string key in memberOrder.Where(k => !members.Contains(k)).ToList())
@@ -204,10 +214,18 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 string name = key.Substring(dot + 1);
                 // GetMember skips read-only properties; XamlTypeInfo has them too.
                 XamlMember member = xamlType?.GetAllMembers().FirstOrDefault(m => m.Name == name) ?? xamlType?.GetAttachableMember(name);
-                if (member != null)
+                if (member == null && !keep && !key.Contains("<"))
+                {
+                    return key;
+                }
+                if (member != null && keep)
                 {
                     AddMember(AddType(xamlType), member);
                 }
+            }
+            if (!keep)
+            {
+                return null;
             }
             types = TypeNames();
             members = MemberKeys();

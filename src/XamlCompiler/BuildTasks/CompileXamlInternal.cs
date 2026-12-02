@@ -1108,6 +1108,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
 
                 // Native languages generate their pass-1 type info, and C# generates the
                 // XamlMetaDataProvider API stub used by the intermediate compilation.
+                if (serviceSkipsTypeInfo && IsHotReloadCodegen && !KeepsAppTypeInfo(keep: false))
+                {
+                    return false;
+                }
                 if (!serviceSkipsTypeInfo && !GenerateTypeInfo())
                 {
                     return false;
@@ -1781,6 +1785,21 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             return keys;
         }
 
+        // Hot reload codegen, compiler service: the app's XamlTypeInfo keeps every type and member it has (keep: put back the
+        // ones this compile didn't collect; otherwise only check that they still exist). One the C# renamed or removed
+        // needs a restart.
+        private bool KeepsAppTypeInfo(bool keep)
+        {
+            string lost = _typeInfoCollector.SchemaInfo.KeepEntries(ServiceHistory.TypeOrder, ServiceHistory.MemberOrder,
+                _schemaContext.TypeResolver.GetTypeByFullName, _schemaContext.GetXamlType, keep);
+            if (lost != null)
+            {
+                LogError("XamlCompiler", ErrorCode.WMC1015, null, ProjectPath, 0, 0, 0, 0,
+                    $"The running app uses '{lost}', which this change renamed or removed. Restart the app to apply this change.");
+            }
+            return lost == null;
+        }
+
         bool GenerateTypeInfo()
         {
             PerformanceUtility.FireCodeMarker(CodeMarkerEvent.perfXC_GenerateTypeInfoStart);
@@ -1798,12 +1817,8 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 bool keepsTypeOrder = IsHotReloadCodegen && IsServiceCompile && !IsPass1;
                 if (keepsTypeOrder)
                 {
-                    string lost = _typeInfoCollector.SchemaInfo.KeepEntries(ServiceHistory.TypeOrder, ServiceHistory.MemberOrder,
-                        _schemaContext.TypeResolver.GetTypeByFullName, _schemaContext.GetXamlType);
-                    if (lost != null)
+                    if (!KeepsAppTypeInfo(keep: true))
                     {
-                        LogError("XamlCompiler", ErrorCode.WMC1015, null, ProjectPath, 0, 0, 0, 0,
-                            $"The running app uses '{lost}', which this change renamed or removed. Restart the app to apply this change.");
                         return false;
                     }
                     _typeInfoCollector.SchemaInfo.KeepTypeOrder(ServiceHistory.TypeOrder);
