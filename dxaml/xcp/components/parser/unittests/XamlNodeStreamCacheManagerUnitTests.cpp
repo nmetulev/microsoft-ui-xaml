@@ -11,6 +11,7 @@
 #include "MockParserCoreServices.h"
 #include <XamlLogging.h>
 #include <CStaticLock.h>
+#include <XamlHotReload.h>
 
 using namespace DirectUI;
 
@@ -219,6 +220,50 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
         spXamlNodeStreamCacheManager->Flush();
         VERIFY_ARE_EQUAL(spXamlNodeStreamCacheManager->m_XbfResourceStorage.size(), static_cast<size_t>(0));
         VERIFY_ARE_EQUAL(spXamlNodeStreamCacheManager->m_UriToXbfResourceMap.size(), static_cast<size_t>(0));
+    }
+
+    // XAML hot reload (RF-005): each .xbf a tool gives a component is a new resource; the cache must not keep old ones.
+    void XamlNodeStreamCacheManagerUnitTests::ReplacedXbfVersionsAreNotKept()
+    {
+        DECLARE_CONST_STRING_IN_TEST_CODE(uri, L"ms-appx:///MainPage.xaml");
+        auto restore = wil::scope_exit([]() { XamlHotReload::g_replacedXbfProbe = nullptr; });
+        XamlHotReload::g_replacedXbfProbe = [](const wchar_t*, std::size_t) { return true; };
+
+        std::shared_ptr<MockParserCoreServices> spParserCoreServices(new MockParserCoreServices());
+        std::shared_ptr<XamlNodeStreamCacheManager> spCache;
+        VERIFY_SUCCEEDED(XamlNodeStreamCacheManager::Create(spParserCoreServices.get(), spCache));
+        xref_ptr<MockResourceManager> spMockResourceManager = make_xref<MockResourceManager>();
+        spParserCoreServices->GetResourceManagerCallback = [&spMockResourceManager](IPALResourceManager** pptr) -> HRESULT
+        {
+            *pptr = spMockResourceManager.get();
+            spMockResourceManager->AddRef();
+            return S_OK;
+        };
+        xref_ptr<MockUri> spMockUri = make_xref<MockUri>();
+        spMockUri->GetCanonicalCallback = [&uri](xstring_ptr* pstr) -> HRESULT { *pstr = uri; return S_OK; };
+
+        xref_ptr<MockResource> versions[2] = { make_xref<MockResource>(), make_xref<MockResource>() };
+        for (auto& version : versions)
+        {
+            spMockResourceManager->TryGetLocalResourceCallback = [&version](IPALUri*, IPALResource** pptr) -> HRESULT
+            {
+                *pptr = version.get();
+                version->AddRef();
+                return S_OK;
+            };
+            version->GetPhysicalResourceUriNoRefCallback = [&spMockUri]() -> IPALUri* { return spMockUri.get(); };
+
+            // A save: the tool replaced the .xbf.
+            XamlHotReload::g_markupGeneration.fetch_add(1);
+            xref_ptr<IPALResource> spXbfResource;
+            VERIFY_SUCCEEDED(spCache->GetBinaryResourceForXamlUri(uri, spXbfResource));
+            VERIFY_ARE_EQUAL(spXbfResource.get(), static_cast<IPALResource*>(version.get()));
+        }
+
+        // Only the latest version is held (by the URI map), and none is in long term storage.
+        VERIFY_ARE_EQUAL(spCache->m_XbfResourceStorage.size(), static_cast<size_t>(0));
+        VERIFY_ARE_EQUAL(versions[0]->m_cRef, 1);
+        VERIFY_ARE_EQUAL(versions[1]->m_cRef, 2);
     }
 
 } } } } }

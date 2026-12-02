@@ -39,6 +39,9 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
         BEGIN_TEST_METHOD(GetBinaryResourceForUnsupportedUri)
         END_TEST_METHOD()
 
+        BEGIN_TEST_METHOD(ReplacedXbfVersionsAreNotKept)
+        END_TEST_METHOD()
+
     private:
         void GetBinaryResourceForSupportedUri(const xstring_ptr& uri, const xstring_ptr& physicalUri);
     };

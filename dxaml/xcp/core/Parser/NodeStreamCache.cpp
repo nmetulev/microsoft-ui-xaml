@@ -84,8 +84,8 @@ void XamlNodeStreamCacheManager::Flush()
     m_UriToXbfResourceMap.clear();
 }
 
-// Built .xbf files can't change while the app runs, so only replaced components are forgotten. Their replaced .xbf
-// stays in m_XbfResourceStorage like any other, which keeps XBFv2 reader cache keys (buffer addresses) unique.
+// Built .xbf files can't change while the app runs, so only replaced components are forgotten. A replaced .xbf isn't kept
+// in m_XbfResourceStorage or m_XBFv2ReaderCache (see GetXamlBinaryReader).
 void XamlNodeStreamCacheManager::ForgetReplacedComponents()
 {
     const std::uint32_t generation = XamlHotReload::g_markupGeneration.load(std::memory_order_relaxed);
@@ -225,7 +225,8 @@ XamlNodeStreamCacheManager::GetBinaryResourceForXamlUri(_In_ const xstring_ptr& 
     {
         // Add new resource to long term storage so it and its mapped file/stream
         // memory remain valid as long as this manager, even following a Flush().
-        if (isNewResource)
+        // XAML hot reload: not a replaced .xbf, which is read as a copy (GetXamlBinaryReader).
+        if (isNewResource && !XamlHotReload::HasReplacedXbf(strUri.GetBuffer(), strUri.GetCount()))
         {
             m_XbfResourceStorage.emplace_back(spXbfResource);
         }
@@ -263,8 +264,11 @@ XamlNodeStreamCacheManager::GetXamlBinaryReader(
     // Create reader from XBF buffer.
     if (spXBFBuffer)
     {
+        // XAML hot reload: a replaced .xbf is read like an in-memory one (its strings are copied, its reader isn't kept),
+        // so each version is freed once nothing parsed from it is alive.
+        const bool isReplaced = XamlHotReload::HasReplacedXbf(strUniqueName.GetBuffer(), strUniqueName.GetCount());
         IFC_RETURN(CreateXamlReaderFromBinaryBuffer(spXBFBuffer,
-                                             Parser::XamlBufferType::MemoryMappedResource,
+                                             isReplaced ? Parser::XamlBufferType::Binary : Parser::XamlBufferType::MemoryMappedResource,
                                              spXamlSchemaContext,
                                              spXamlReader,
                                              spVersion2Reader));
