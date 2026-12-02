@@ -50,6 +50,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         private static void AddRemoved(Declaration before, Declaration after, List<(int, string)> insertions)
         {
             var kept = new StringBuilder();
+            var keptFields = new StringBuilder();
             foreach (Declaration member in before.Members)
             {
                 Declaration now = after.Find(member);
@@ -63,15 +64,18 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 else if (before.Kind != Kind.File && !member.Name.Contains('.'))
                 {
                     // Explicit interface implementations aren't kept: the type may no longer implement the interface.
-                    kept.Append(Kept(member, after.Indent + "    "));
+                    (member.Kind == Kind.Field ? keptFields : kept).Append(Kept(member, after.Indent + "    "));
                 }
             }
-            if (kept.Length > 0)
+            // Kept fields stay among the fields, before the first method: Roslyn fails on fields moved past a body-less
+            // partial method (T2-002).
+            int fieldsAt = after.Members.FirstOrDefault(m => m.Kind == Kind.Method)?.LineStart ?? after.LineStartOfClose;
+            foreach (var (at, block) in new[] { (fieldsAt, keptFields), (after.LineStartOfClose, kept) }.Where(b => b.Item2.Length > 0))
             {
-                insertions.Add((after.LineStartOfClose,
+                insertions.Add((at,
                     "#pragma warning disable\r\n" +
                     after.Indent + "    // Kept by XAML hot reload: the running app has these members, and the markup no longer generates them.\r\n" +
-                    kept +
+                    block +
                     "#pragma warning restore\r\n"));
             }
         }
@@ -152,6 +156,8 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             public List<string> Accessors = new List<string>();
             public List<Declaration> Members = new List<Declaration>();
             public int LineStartOfClose;
+            // The line after the previous member (or the container's '{').
+            public int LineStart;
             public string Indent = string.Empty;
 
             public Declaration Find(Declaration other) =>
@@ -168,6 +174,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             {
                 while (true)
                 {
+                    int lineStart = s.Text.IndexOf('\n', s.Position) + 1;
                     s.SkipTrivia();
                     if (s.AtEnd || s.Current == '}')
                     {
@@ -178,6 +185,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                     Declaration member = ParseMember(s, container.Name);
                     if (member != null)
                     {
+                        member.LineStart = lineStart;
                         container.Members.Add(member);
                     }
                 }

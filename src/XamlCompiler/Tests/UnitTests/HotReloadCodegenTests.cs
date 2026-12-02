@@ -118,6 +118,23 @@ namespace UnitTests
         }
 
         [TestMethod]
+        public void HotReloadCodegen_KeptFieldsStayAmongTheFields()
+        {
+            // T2-002: Roslyn fails on fields moved past a body-less partial method, so removed fields aren't kept at the end.
+            const string before = "namespace App\r\n{\r\n    partial class Page\r\n    {\r\n        private int Cell0;\r\n        private int Cell1;\r\n" +
+                "        private bool _contentLoaded;\r\n\r\n        public void InitializeComponent()\r\n        {\r\n        }\r\n\r\n" +
+                "        partial void UnloadObject(object unloadableObject);\r\n    }\r\n}\r\n";
+            string after = before.Replace("        private int Cell0;\r\n        private int Cell1;\r\n", string.Empty);
+            MethodInfo addRemovedMembers = new ProxyHelper("Microsoft.UI.Xaml.Markup.Compiler.KeptMembers").GetStaticMethod("AddRemovedMembers");
+            string result = (string)addRemovedMembers.Invoke(null, new object[] { before, after });
+
+            Assert.AreEqual(after.Replace("_contentLoaded;\r\n", "_contentLoaded;\r\n#pragma warning disable\r\n" +
+                "        // Kept by XAML hot reload: the running app has these members, and the markup no longer generates them.\r\n" +
+                "        private int Cell0;\r\n        private int Cell1;\r\n#pragma warning restore\r\n"), result);
+            Assert.AreEqual(result, (string)addRemovedMembers.Invoke(null, new object[] { result, after }), "a later compile keeps them in place");
+        }
+
+        [TestMethod]
         public void HotReloadService_ImagesWithReorderedTypesResolveTypesByName()
         {
             // The compiler service replaces the project's assembly with each newer build, at the same location; a newer
