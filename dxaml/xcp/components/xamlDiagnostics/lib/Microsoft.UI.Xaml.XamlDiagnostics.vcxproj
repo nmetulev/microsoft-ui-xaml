@@ -45,7 +45,6 @@
         <ClCompile Include="..\helpers.cpp"/>
         <ClCompile Include="..\XamlDiagnostics.cpp"/>
         <ClCompile Include="..\XamlDiagnosticsTestHooks.cpp"/>
-        <ClCompile Include="..\XamlDiagnosticsMarkupUpdate.cpp"/>
         <ClCompile Include="..\ResourceDiagnostics.cpp"/>
         <ClCompile Include="..\Resources.cpp"/>
         <ClCompile Include="..\LiveVisualTree.cpp"/>

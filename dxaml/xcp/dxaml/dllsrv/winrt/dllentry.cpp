@@ -381,9 +381,12 @@ extern "C" void WINAPI XamlCheckProcessRequirements()
     return;
 }
 
-extern "C" void WINAPI XamlAllowMarkupUpdates()
+// The app's types changed while it runs (for example, a .NET code update added a type, or a property to a type that
+// the app already uses). WinUI forgets the type names and members that it did not find before, and asks the metadata
+// provider again on the next lookup. Types that the app already uses keep their identity. Callable from any thread.
+extern "C" HRESULT WINAPI XamlNotifyTypesChanged()
 {
-    // The app allows a diagnostics tool to give it new compiled markup (IXamlMarkupUpdateService in XamlOM.WinUI.idl).
-    // An app built with EnableXamlMarkupUpdates=true calls this from its generated App.InitializeComponent.
-    XamlMarkupUpdate::AllowForApp();
+    DirectUI::MetadataAPI::InvalidateCustomTypeCaches();
+    XamlMarkupUpdate::g_typeCacheGeneration.fetch_add(1);
+    return S_OK;
 }

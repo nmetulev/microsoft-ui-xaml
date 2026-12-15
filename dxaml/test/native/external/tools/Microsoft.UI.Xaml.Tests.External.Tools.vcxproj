@@ -89,7 +89,6 @@
     <ClInclude Include="diag\ResourceDictionaryDiagnosticsTests.h" />
     <ClInclude Include="diag\XamlPredicateDiagnosticsTests.h" />
     <ClInclude Include="diag\StyleTests.h" />
-    <ClInclude Include="diag\MarkupUpdateTests.h" />
     <ClInclude Include="diag\TrackerCollectionDiagnosticsIntegrationTests.h" />
     <ClInclude Include="diag\Win32InteropTests.h" />
     <ClInclude Include="diag\XamlDiagnosticsConnectionRecoveryIntegrationTests.h" />
@@ -142,7 +141,6 @@
     <ClCompile Include="diag\XamlPredicateDiagnosticsTests.cpp" />
     <ClCompile Include="diag\Win32InteropTests.cpp" />
     <ClCompile Include="diag\StyleTests.cpp" />
-    <ClCompile Include="diag\MarkupUpdateTests.cpp" />
     <ClCompile Include="diag\TrackerCollectionDiagnosticsIntegrationTests.cpp" />
     <ClCompile Include="diag\XamlPredicateWrapperDiagnosticsIntegrationTests.cpp" />
     <ClCompile Include="ETW\InputEvents\PointerInputTests.cpp" />

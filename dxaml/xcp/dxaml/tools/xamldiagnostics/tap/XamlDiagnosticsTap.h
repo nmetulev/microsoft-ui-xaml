@@ -261,11 +261,6 @@ interface __declspec(uuid("{e6755030-f33e-4864-931e-06368e30a84a}"))
     STDMETHOD(GetUiLayerForXamlRoot)(
         _In_ InstanceHandle xamlRootHandle,
         _Outptr_ IInspectable** ppLayer) = 0;
-
-    // Gets another interface of the XamlDiagnostics instance that the tap is sited on.
-    STDMETHOD(QueryXamlDiagnostics)(
-        _In_ REFIID riid,
-        _COM_Outptr_ void** ppInterface) = 0;
 };
 
 HRESULT XamlDiagnosticsTap_CreateInstance(

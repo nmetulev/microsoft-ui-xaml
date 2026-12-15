@@ -37,7 +37,6 @@
         <ClCompile Include="..\ModernResourceProvider.cpp"/>
         <ClCompile Include="..\MRTResource.cpp"/>
         <ClCompile Include="..\FilePathResource.cpp"/>
-        <ClCompile Include="..\XamlMarkupUpdate.cpp"/>
     </ItemGroup>
 
     <ItemGroup>

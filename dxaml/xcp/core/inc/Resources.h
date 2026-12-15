@@ -341,11 +341,6 @@ public:
 
     bool IsGlobal() const { return m_isGlobal; }
 
-    // Markup updates: a component's markup filled this dictionary (it is the component's Resources). When a markup
-    // update loads markup onto the same component again, the component gets a new dictionary (CApplication::LoadComponent).
-    void MarkFilledByComponentMarkup() { m_filledByComponentMarkup = true; }
-    bool IsFilledByComponentMarkup() const { return m_filledByComponentMarkup; }
-
     void SetUseAppResourcesForThemeRef(_In_ bool value)
     {
         m_useAppResourcesForThemeRef = value;
@@ -523,7 +518,6 @@ private:
     unsigned int m_isHighContrast              : 1;
     unsigned int m_useAppResourcesForThemeRef  : 1;
     unsigned int m_isGlobal                    : 1;
-    unsigned int m_filledByComponentMarkup     : 1; // See MarkFilledByComponentMarkup
 
     // m_pActiveThemeDictionary's theme
     Theming::Theme m_activeTheme               : 5;
