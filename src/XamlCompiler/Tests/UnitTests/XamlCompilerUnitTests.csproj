@@ -87,6 +87,7 @@
     <Compile Include="SchemaTests.cs" />
     <Compile Include="TypeCollectorTests.cs" />
     <Compile Include="UnitTests.cs" />
+    <Compile Include="XamlCompilerServiceTests.cs" />
     <Compile Include="NameTests.cs" />
     <Compile Include="ValidatorTests.cs" />
   </ItemGroup>
