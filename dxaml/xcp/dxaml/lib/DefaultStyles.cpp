@@ -17,6 +17,7 @@
 #include "xcperrorresource.h"
 #include <wininet.h>
 #include <OptionalChangeState.h>
+#include <XamlMarkupUpdate.h>
 
 using namespace DirectUI;
 using namespace xaml_hosting;
@@ -542,6 +543,19 @@ _Check_return_ HRESULT StyleCache::GetStyles(
     }
 
     *ppStyles = NULL;
+
+    // Markup updates: once a component's .xbf is replaced, load the themes/generic.xaml of the app and its libraries again.
+    // WinUI's own styles stay loaded.
+    {
+        const std::uint32_t generation = XamlMarkupUpdate::g_markupGeneration.load(std::memory_order_relaxed);
+        if (generation != m_markupUpdateGeneration)
+        {
+            m_markupUpdateGeneration = generation;
+            m_stylesMap.clear();
+            ctl::release_interface(m_pAppStyles);
+            m_fLoadedAppStyles = FALSE;
+        }
+    }
 
     // Styles can reference theme resources, so make sure it's loaded
     if (!m_fLoadedThemeXaml)
