@@ -1023,6 +1023,12 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
 
                 // Only search for Metadata providers and Bindable types in Pass2.
                 bool serviceSkipsTypeInfo = IsServiceCompile && !IsPass1 && !ServiceCollectsAllTypeInfo;
+                // A compile of some pages doesn't look for metadata providers, but the code of those pages needs the
+                // CreateFromString methods of the types that they use resolved, as a build resolves them.
+                if (serviceSkipsTypeInfo && !ShouldSuppressTypeInfoCodeGen() && !skipPass2TypeInfo && !ValidateXamlTypeInfo())
+                {
+                    return false;
+                }
                 if (!IsPass1 && !ShouldSuppressTypeInfoCodeGen() && !serviceSkipsTypeInfo)
                 {
                     _typeInfoCollector.AddMetadataAndBindableTypes(_loadedNonSystemAssemblies, _localAssembly);

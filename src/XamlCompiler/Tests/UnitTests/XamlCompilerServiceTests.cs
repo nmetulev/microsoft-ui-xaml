@@ -5,9 +5,12 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
+using System.Web.Script.Serialization;
 using Win8Xaml.CompilerProxies;
 
 namespace UnitTests
@@ -88,6 +91,70 @@ namespace UnitTests
             service.GetType().GetMethod("Discard").Invoke(service, null);
         }
 
+        [TestMethod]
+        public void XamlCompilerService_AnEditedPageMatchesACleanCompile()
+        {
+            // One service compiles a page, then the page after an edit that adds a named element. Nothing from the first
+            // compile may change the second: its files must be what a new service, a clean compile of the edited project,
+            // returns for them. (The new service also returns XamlTypeInfo, because it reads every page the first time.)
+            using (var project = ServeProject.CopyOf(@"Basic\CSharp\Simple\generated"))
+            using (var service = new ServeProcess(project.InputJson))
+            {
+                service.CompileAndAccept("MainPage.xaml");
+                project.Edit("MainPage.xaml", "<Button x:Name=\"Button1\"/>", "<Button x:Name=\"Button1\"/><CalendarDatePicker x:Name=\"AddedByEdit\"/>");
+                Dictionary<string, string> edited = service.CompileAndAccept("MainPage.xaml");
+                StringAssert.Contains(edited.Single(f => f.Key.EndsWith("MainPage.g.i.cs", StringComparison.OrdinalIgnoreCase)).Value, "AddedByEdit");
+
+                using (var clean = new ServeProcess(project.InputJson))
+                {
+                    Dictionary<string, string> expected = clean.CompileAndAccept("MainPage.xaml");
+                    CollectionAssert.IsSubsetOf(edited.Keys.ToList(), expected.Keys.ToList());
+                    foreach (KeyValuePair<string, string> file in edited)
+                    {
+                        Assert.AreEqual(expected[file.Key], file.Value, file.Key);
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
+        public void XamlCompilerService_AnAssemblyThatGainsAndLosesAControlManyTimes()
+        {
+            // The project's assembly changes on every compile, and the service loads the new one and unloads the old one.
+            // Here a control comes and goes 40 times, and a page uses it when it is there. Every compile must succeed,
+            // XamlTypeInfo must list the control when the service generates it, and the service's memory must not grow
+            // with the number of compiles.
+            const string control = "namespace Simple { public sealed class ServeTestControl : Microsoft.UI.Xaml.Controls.Control { } }";
+            const string page = "<Page x:Class=\"Simple.ServeTestPage\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+                "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:local=\"using:Simple\"><Grid>{0}</Grid></Page>";
+            using (var project = ServeProject.CopyOf(@"Basic\CSharp\Simple\generated"))
+            {
+                const string pageClass = "namespace Simple { public sealed partial class ServeTestPage : Microsoft.UI.Xaml.Controls.Page { } }";
+                byte[] without = project.CompileImage(pageClass);
+                byte[] with = project.CompileImage(pageClass, control);
+                using (var service = new ServeProcess(project.InputJson))
+                {
+                    long warm = 0;
+                    for (int round = 1; round <= 40; round++)
+                    {
+                        bool hasControl = round % 2 == 1;
+                        File.WriteAllText(Path.Combine(project.Folder, "ServeTestPage.xaml"), string.Format(page, hasControl ? "<local:ServeTestControl/>" : string.Empty));
+                        Dictionary<string, object> result = service.Compile(2, hasControl ? with : without, "ServeTestPage.xaml");
+                        Assert.IsTrue((bool)result["Success"], $"round {round}: {ServeProcess.Errors(result)}");
+                        string typeInfo = ServeProcess.Files(result).Where(f => f.Key.EndsWith("XamlTypeInfo.g.cs", StringComparison.OrdinalIgnoreCase)).Select(f => f.Value).SingleOrDefault();
+                        Assert.IsTrue(round > 1 || (typeInfo ?? string.Empty).Contains("Simple.ServeTestControl"), "the first compile generates XamlTypeInfo with the control");
+                        service.Accept();
+                        if (round == 10)
+                        {
+                            warm = service.PrivateBytes();
+                        }
+                    }
+                    long growth = service.PrivateBytes() - warm;
+                    Assert.IsTrue(growth < 40L * 1024 * 1024, $"the service grew {growth / 1024 / 1024} MB from compile 10 to compile 40");
+                }
+            }
+        }
+
         private static byte[] CompileImage(string code)
         {
             CSharpCompilation compilation = CSharpCompilation.Create("App", new[] { CSharpSyntaxTree.ParseText(code) },
@@ -97,6 +164,201 @@ namespace UnitTests
             {
                 Assert.IsTrue(compilation.Emit(stream).Success);
                 return stream.ToArray();
+            }
+        }
+    }
+
+    // XamlCompiler.exe --serve, driven as a tool drives it: one JSON request per line on stdin, one response per line on
+    // stdout (docs\design-notes\xamlcompiler-serve-mode.md).
+    internal sealed class ServeProcess : IDisposable
+    {
+        private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        private readonly Process _process;
+        private readonly StringBuilder _errors = new StringBuilder();
+        private int _id;
+
+        public ServeProcess(string inputJson)
+        {
+            string exe = Path.Combine(Path.GetDirectoryName(typeof(ServeProcess).Assembly.Location), "XamlCompiler.exe");
+            _process = Process.Start(new ProcessStartInfo(exe, "--serve \"" + inputJson + "\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = new UTF8Encoding(false),
+            });
+            _process.ErrorDataReceived += (sender, e) => { lock (_errors) { _errors.AppendLine(e.Data); } };
+            _process.BeginErrorReadLine();
+        }
+
+        // The pages and the application of the build that wrote inputJson, relative to the project.
+        public static IEnumerable<string> Pages(string inputJson)
+        {
+            var inputs = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(inputJson));
+            return new[] { "XamlApplications", "XamlPages" }.SelectMany(name => List(inputs[name]))
+                .Select(item => (string)((Dictionary<string, object>)item)["ItemSpec"]);
+        }
+
+        public static string Language(string inputJson)
+        {
+            return (string)Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(inputJson))["Language"];
+        }
+
+        public Dictionary<string, object> Compile(int pass, params string[] files)
+        {
+            return Send(new Dictionary<string, object> { { "Pass", pass }, { "Files", files } });
+        }
+
+        // Pass 2 with the project's assembly as an image.
+        public Dictionary<string, object> Compile(int pass, byte[] localAssemblyImage, params string[] files)
+        {
+            return Send(new Dictionary<string, object> { { "Pass", pass }, { "Files", files }, { "LocalAssemblyImage", Convert.ToBase64String(localAssemblyImage) } });
+        }
+
+        public void Accept()
+        {
+            Assert.IsTrue((bool)Send(new Dictionary<string, object> { { "Accept", true } })["Success"]);
+        }
+
+        // Pass 1 and pass 2, then Accept. Returns the generated text files, by where the build puts them.
+        public Dictionary<string, string> CompileAndAccept(string file)
+        {
+            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (int pass in new[] { 1, 2 })
+            {
+                Dictionary<string, object> result = Compile(pass, file);
+                Assert.IsTrue((bool)result["Success"], $"{file}, pass {pass}: {Errors(result)}");
+                foreach (KeyValuePair<string, string> generated in Files(result))
+                {
+                    files[generated.Key] = generated.Value;
+                }
+            }
+            Accept();
+            return files;
+        }
+
+        public static Dictionary<string, string> Files(Dictionary<string, object> result)
+        {
+            return ((result["Files"] as Dictionary<string, object>) ?? new Dictionary<string, object>())
+                .ToDictionary(file => file.Key, file => (string)file.Value, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static string Errors(Dictionary<string, object> result)
+        {
+            return string.Join(Environment.NewLine, List(result["Diagnostics"]).Cast<Dictionary<string, object>>()
+                .Select(d => $"{d["File"]}({d["LineNumber"]}): {d["ErrorCode"]} {d["Message"]}"));
+        }
+
+        // A JSON array as JavaScriptSerializer reads it (an ArrayList), or nothing for null.
+        public static IEnumerable<object> List(object value)
+        {
+            return (value as System.Collections.IEnumerable)?.Cast<object>() ?? Enumerable.Empty<object>();
+        }
+
+        public long PrivateBytes()
+        {
+            _process.Refresh();
+            return _process.PrivateMemorySize64;
+        }
+
+        private Dictionary<string, object> Send(Dictionary<string, object> request)
+        {
+            request["Id"] = ++_id;
+            _process.StandardInput.WriteLine(Json.Serialize(request));
+            string line = _process.StandardOutput.ReadLine();
+            lock (_errors)
+            {
+                Assert.IsNotNull(line, "XamlCompiler.exe --serve stopped. " + _errors);
+            }
+            var response = Json.Deserialize<Dictionary<string, object>>(line);
+            Assert.AreEqual(_id, (int)response["Id"]);
+            return response;
+        }
+
+        public void Dispose()
+        {
+            _process.StandardInput.Close();
+            if (!_process.WaitForExit(30000))
+            {
+                _process.Kill();
+            }
+            _process.Dispose();
+        }
+    }
+
+    // A copy of a built regression project, with the input.json of its build pointing at the copy, so that a test can
+    // change its files.
+    internal sealed class ServeProject : IDisposable
+    {
+        private readonly string _codegenPath;
+
+        private ServeProject(string masterDir)
+        {
+            _codegenPath = CodegenTests.CodegenPath(masterDir);
+            string buildInputs = File.ReadAllText(Path.Combine(_codegenPath, "input.json"));
+            string projectPath = (string)new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(buildInputs)["ProjectPath"];
+            string source = Path.GetDirectoryName(Path.GetFullPath(projectPath));
+            Folder = Path.Combine(Path.GetTempPath(), "XamlCompilerServiceTests", Guid.NewGuid().ToString("N"));
+            foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(Folder, file.Substring(source.Length + 1));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy));
+                File.Copy(file, copy);
+            }
+            InputJson = Path.Combine(Folder, "input.json");
+            File.WriteAllText(InputJson, buildInputs.Replace(source.Replace("\\", "\\\\"), Folder.Replace("\\", "\\\\")));
+        }
+
+        public static ServeProject CopyOf(string masterDir)
+        {
+            return new ServeProject(masterDir);
+        }
+
+        public string Folder { get; }
+        public string InputJson { get; }
+
+        public void Edit(string file, string oldText, string newText)
+        {
+            string path = Path.Combine(Folder, file);
+            string text = File.ReadAllText(path);
+            StringAssert.Contains(text, oldText);
+            File.WriteAllText(path, text.Replace(oldText, newText));
+        }
+
+        // A metadata-only image of the project's assembly, as a tool emits it: the project's C#, the build's generated
+        // C#, and more sources.
+        public byte[] CompileImage(params string[] moreSources)
+        {
+            var inputs = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(InputJson));
+            IEnumerable<string> code = Directory.GetFiles(Folder, "*.cs", SearchOption.AllDirectories)
+                .Concat(Directory.GetFiles(_codegenPath, "*.g*.cs", SearchOption.AllDirectories))
+                .Select(File.ReadAllText).Concat(moreSources);
+            IEnumerable<MetadataReference> references = ServeProcess.List(inputs["ReferenceAssemblies"]).Cast<Dictionary<string, object>>()
+                .Select(r => MetadataReference.CreateFromFile((string)r["ItemSpec"]));
+            string name = Path.GetFileNameWithoutExtension((string)ServeProcess.List(inputs["LocalAssembly"]).Cast<Dictionary<string, object>>().First()["ItemSpec"]);
+            CSharpCompilation compilation = CSharpCompilation.Create(name, code.Select(c => CSharpSyntaxTree.ParseText(c)), references,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+            using (var stream = new MemoryStream())
+            {
+                Microsoft.CodeAnalysis.Emit.EmitResult emitted = compilation.Emit(stream, options: new Microsoft.CodeAnalysis.Emit.EmitOptions(metadataOnly: true));
+                Assert.IsTrue(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(10)));
+                return stream.ToArray();
+            }
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(Folder, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
     }

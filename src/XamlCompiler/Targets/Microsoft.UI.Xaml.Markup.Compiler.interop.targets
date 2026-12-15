@@ -761,7 +761,9 @@ Licensed under the MIT License. See LICENSE in the project root for license info
             <XamlCompilerExeInputJson>$(XamlGeneratedOutputPath)\input.json</XamlCompilerExeInputJson>
             <XamlCompilerExeOutputJson>$(XamlGeneratedOutputPath)\output.json</XamlCompilerExeOutputJson>
         </PropertyGroup>
-        <InputSerializer Condition="'$(UseXamlCompilerExecutable)' == 'true'"
+        <!-- SaveXamlCompilerInputs=true: an in-process build (MSBuild on .NET Framework, for example Visual Studio) also
+             writes input.json, so that XamlCompiler.exe in serve mode can start from it. Off by default. -->
+        <InputSerializer Condition="'$(UseXamlCompilerExecutable)' == 'true' Or '$(SaveXamlCompilerInputs)' == 'true'"
             JsonFilePath="$(XamlCompilerExeInputJson)"
             LanguageSourceExtension="$(DefaultLanguageSourceExtension)"
             Language="$(XamlLanguage)"

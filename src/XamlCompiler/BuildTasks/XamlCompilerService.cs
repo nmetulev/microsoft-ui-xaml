@@ -8,6 +8,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
     using System.Diagnostics;
     using System.IO;
     using System.Linq;
+    using System.Xml;
     using MSBuildInterop;
 
     // Keeps the XAML compiler loaded for one project, so that a tool can compile the pages that changed again, with the
@@ -96,6 +97,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 return result;
             }
             SetAddedPages(_addedPages.Concat(files));
+            files.UnionWith(OtherViews(files));
 
             if (pass == 1)
             {
@@ -235,6 +237,34 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 }
             }
             return result;
+        }
+
+        // The other XAML files of the classes that these files define. A class can have several views (for example
+        // MainPage.xaml and MainPage.Portrait.xaml), and a build generates its code from all of them.
+        private List<string> OtherViews(ISet<string> files)
+        {
+            var classes = new HashSet<string>(files.Select(XClassOf).Where(c => c != null), StringComparer.Ordinal);
+            return AllXamlFiles().Where(f => !files.Contains(f) && classes.Contains(XClassOf(f) ?? string.Empty)).ToList();
+        }
+
+        private static string XClassOf(string xamlFile)
+        {
+            try
+            {
+                using (XmlReader reader = XmlReader.Create(xamlFile, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                {
+                    reader.MoveToContent();
+                    return reader.GetAttribute("Class", "http://schemas.microsoft.com/winfx/2006/xaml");
+                }
+            }
+            catch (XmlException)
+            {
+                return null;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
         }
 
         private ISet<string> AllXamlFiles()

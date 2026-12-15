@@ -37,6 +37,7 @@
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Windows" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
@@ -220,6 +221,8 @@
          and is the only place that closure is staged. -->
     <ItemGroup>
       <_XamlCompilerToolDependencies Include="$(ToolsPackageLocation)\net472\*.dll" />
+      <!-- The serve mode tests start XamlCompiler.exe in serve mode. -->
+      <_XamlCompilerToolDependencies Include="$(ToolsPackageLocation)\net472\XamlCompiler.exe*" />
     </ItemGroup>
     <Error Condition="'@(_XamlCompilerToolDependencies)' == ''"
            Text="No XamlCompiler net472 tool dependencies found under '$(ToolsPackageLocation)\net472'." />

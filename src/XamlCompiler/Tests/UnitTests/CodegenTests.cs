@@ -145,7 +145,9 @@ namespace UnitTests
             Assert.IsTrue(failed, $"Expected comparison to fail with '{expectedMessage}'.");
         }
 
-        private static void DiffCodegenFiles(string codegenPath, string mastersRoot, string masterDir, string flavor, List<string> forbiddenLines)
+        // requireAllMasters: every master must have a generated file. Serve mode returns only the files of the pages that
+        // it compiles (not, for example, a C++ project's XamlMetaDataProvider or the C++/WinRT files in the same folder).
+        private static void DiffCodegenFiles(string codegenPath, string mastersRoot, string masterDir, string flavor, List<string> forbiddenLines, bool requireAllMasters = true)
         {
             // Each generated path must match exactly once in the union of common and the selected flavor;
             // extra masters must not survive a rename or deletion.
@@ -175,8 +177,69 @@ namespace UnitTests
                 masters.Remove(relativePath);
             }
 
-            Assert.AreEqual(0, masters.Count,
-                $"Stale master(s) in '{masterDir}': {string.Join(", ", masters.Keys)}. Run copynewmasters.cmd for this flavor.");
+            if (requireAllMasters)
+            {
+                Assert.AreEqual(0, masters.Count,
+                    $"Stale master(s) in '{masterDir}': {string.Join(", ", masters.Keys)}. Run copynewmasters.cmd for this flavor.");
+            }
+        }
+
+        [TestMethod]
+        public void Codegen_ServeModeMatchesMasters()
+        {
+            // XamlCompiler.exe --serve, started from each regression project's build (the input.json that
+            // SaveXamlCompilerInputs writes), compiles every page again in one process: pass 1, pass 2 and Accept for each
+            // page. Every file that it returns must match the same master as the build's file.
+            // C# projects only: for C++, a build's pass 1 gets fewer references than the pass 2 that input.json records,
+            // so the service's pass 1 headers can include more generated headers.
+            var failures = new List<string>();
+            foreach (string masterDir in CodegenTargets.Value.Keys)
+            {
+                string codegenPath = CodegenPath(masterDir);
+                string servePath = Path.Combine(Path.GetTempPath(), "ServeModeCodegen", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(servePath);
+                try
+                {
+                    string inputJson = Path.Combine(codegenPath, "input.json");
+                    Assert.IsTrue(File.Exists(inputJson), $"No input.json in '{codegenPath}'. Build the project behind '{masterDir}'.");
+                    if (ServeProcess.Language(inputJson) != "C#")
+                    {
+                        continue;
+                    }
+                    using (var service = new ServeProcess(inputJson))
+                    {
+                        foreach (string page in ServeProcess.Pages(inputJson))
+                        {
+                            foreach (KeyValuePair<string, string> file in service.CompileAndAccept(page))
+                            {
+                                Assert.IsTrue(file.Key.StartsWith(codegenPath + "\\", StringComparison.OrdinalIgnoreCase), file.Key);
+                                string path = Path.Combine(servePath, file.Key.Substring(codegenPath.Length + 1));
+                                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                                File.WriteAllText(path, file.Value);
+                            }
+                        }
+                    }
+                    DiffCodegenFiles(servePath, MastersRoot.Value, masterDir, GetBuildType(BuildOutput.Value.Flavor), null, requireAllMasters: false);
+                }
+                catch (AssertFailedException exception)
+                {
+                    failures.Add($"{masterDir}: {exception.Message}");
+                }
+                finally
+                {
+                    if (Directory.Exists(servePath))
+                    {
+                        Directory.Delete(servePath, recursive: true);
+                    }
+                }
+            }
+            Assert.AreEqual(0, failures.Count, string.Join(Environment.NewLine, failures));
+        }
+
+        // Where the build of the project behind masterDir (a key in CodegenTargets.txt) writes its generated files.
+        internal static string CodegenPath(string masterDir)
+        {
+            return Path.GetFullPath(Path.Combine(CodegenRoot.Value, CodegenTargets.Value[NormalizePath(masterDir)]));
         }
 
         private static void DiffCodegen(string targetDir, List<string> forbiddenLines = null)

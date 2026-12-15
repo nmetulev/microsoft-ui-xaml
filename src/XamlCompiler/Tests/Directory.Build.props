@@ -74,5 +74,7 @@
         <!-- Write managed and native codegen to $(GeneratedFilesDir), the stable path mapped to
              TestMasters by CodegenTargets.txt and shared by CodegenTests and copynewmasters.cmd. -->
         <XamlGeneratedOutputPath>$(GeneratedFilesDir)</XamlGeneratedOutputPath>
+        <!-- Write input.json, so that XamlCompilerServiceTests can start serve mode from each project's build. -->
+        <SaveXamlCompilerInputs>true</SaveXamlCompilerInputs>
     </PropertyGroup>
 </Project>
