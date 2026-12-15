@@ -118,8 +118,34 @@ namespace UnitTests
         }
 
         [TestMethod]
-        public void XamlCompilerService_AnAssemblyThatGainsAndLosesAControlManyTimes()
+        public void XamlCompilerService_ACompileTheAppNeverGotDoesntHideNewTypes()
         {
+            // With EnableXamlUpdatableCodegen, the build records what its XamlTypeInfo has, and the service starts from
+            // that. A host's first compile can be one whose output the app never gets (a warm-up), and it can read a page
+            // that a save already changed. The save's compile must still return XamlTypeInfo with the page's new types.
+            // A new service on the same build continues from what was accepted: the app has them now.
+            const string edited = "<Button x:Name=\"Button1\"/><RatingControl x:Name=\"Stars\" Value=\"{x:Bind Stars.Value}\"/>";
+            Func<Dictionary<string, string>, string> typeInfo = files =>
+                files.Where(f => f.Key.EndsWith("XamlTypeInfo.g.cs", StringComparison.OrdinalIgnoreCase)).Select(f => f.Value).SingleOrDefault();
+            using (var project = ServeProject.CopyOf(@"Basic\CSharp\Simple\generated"))
+            {
+                project.BuildWithUpdatableCodegen();
+                project.Edit("MainPage.xaml", "<Button x:Name=\"Button1\"/>", edited);
+                using (var service = new ServeProcess(project.InputJson))
+                {
+                    service.Compile(1, "App.xaml");
+                    service.Compile(2, "App.xaml");
+                    StringAssert.Contains(typeInfo(service.CompileAndAccept("MainPage.xaml")) ?? "(no XamlTypeInfo)", "Microsoft.UI.Xaml.Controls.RatingControl");
+                }
+                using (var restarted = new ServeProcess(project.InputJson))
+                {
+                    Assert.IsNull(typeInfo(restarted.CompileAndAccept("MainPage.xaml")));
+                }
+            }
+        }
+
+        [TestMethod]
+        public void XamlCompilerService_AnAssemblyThatGainsAndLosesAControlManyTimes()        {
             // The project's assembly changes on every compile, and the service loads the new one and unloads the old one.
             // Here a control comes and goes 40 times, and a page uses it when it is there. Every compile must succeed,
             // XamlTypeInfo must list the control when the service generates it, and the service's memory must not grow
@@ -179,8 +205,7 @@ namespace UnitTests
 
         public ServeProcess(string inputJson)
         {
-            string exe = Path.Combine(Path.GetDirectoryName(typeof(ServeProcess).Assembly.Location), "XamlCompiler.exe");
-            _process = Process.Start(new ProcessStartInfo(exe, "--serve \"" + inputJson + "\"")
+            _process = Process.Start(new ProcessStartInfo(Exe, "--serve \"" + inputJson + "\"")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -192,6 +217,8 @@ namespace UnitTests
             _process.ErrorDataReceived += (sender, e) => { lock (_errors) { _errors.AppendLine(e.Data); } };
             _process.BeginErrorReadLine();
         }
+
+        public static string Exe => Path.Combine(Path.GetDirectoryName(typeof(ServeProcess).Assembly.Location), "XamlCompiler.exe");
 
         // The pages and the application of the build that wrote inputJson, relative to the project.
         public static IEnumerable<string> Pages(string inputJson)
@@ -325,6 +352,31 @@ namespace UnitTests
             string text = File.ReadAllText(path);
             StringAssert.Contains(text, oldText);
             File.WriteAllText(path, text.Replace(oldText, newText));
+        }
+
+        // Runs the build's pass 2 again with EnableXamlUpdatableCodegen, as a build that uses XamlCompiler.exe does, with its
+        // output in Folder\obj, and points InputJson at that build. The build writes XamlCompileHistory.
+        public void BuildWithUpdatableCodegen()
+        {
+            var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            var inputs = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(InputJson));
+            string obj = Path.Combine(Folder, "obj");
+            inputs["OutputPath"] = obj + "\\";
+            inputs["SavedStateFile"] = Path.Combine(obj, "XamlSaveStateFile.xml");
+            inputs["EnableXamlUpdatableCodegen"] = true;
+            File.WriteAllText(InputJson, json.Serialize(inputs));
+            using (Process build = Process.Start(new ProcessStartInfo(ServeProcess.Exe, $"\"{InputJson}\" \"{Path.Combine(Folder, "output.json")}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Folder,
+            }))
+            {
+                build.WaitForExit();
+                string output = File.ReadAllText(Path.Combine(Folder, "output.json"));
+                Assert.AreEqual(0, build.ExitCode, output);
+                Assert.IsFalse(output.Contains("\"Type\":2"), output);
+            }
         }
 
         // A metadata-only image of the project's assembly, as a tool emits it: the project's C#, the build's generated

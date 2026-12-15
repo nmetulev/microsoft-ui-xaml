@@ -387,6 +387,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             {
                 XamlDomObjectConnectionIdPair scopeRoot = roots.Peek();
                 bool evaluatingDataTemplateRoot = false;
+                ConnectionIdElement dataTemplateElement = null;
 
                 // For Templates, we need to change the scope root to the root of the template
                 if (DomHelper.IsDerivedFromDataTemplate(scopeRoot.Obj))
@@ -418,6 +419,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
 
                             scopeRoot.DomObjectToConnectionIdElement[scopeRoot.Obj] = dataTemplateConnectionIdElement;
                             scopeRoot.ConnectionId = dataTemplateConnectionIdElement;
+                            dataTemplateElement = dataTemplateConnectionIdElement;
 
 
                             EnsureTemplateUniverse(dataTemplateConnectionIdElement, dataRootType, classCodeInfo);
@@ -482,6 +484,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                     if (!connectionIdElement.BindUniverse.BoundElements.Contains(connectionIdElement))
                     {
                         connectionIdElement.BindUniverse.BoundElements.Add(connectionIdElement);
+                    }
+                    if (classCodeInfo.ConnectionIdKeys != null && dataTemplateElement != null)
+                    {
+                        connectionIdElement.BindUniverse.NameConnectionId = dataTemplateElement.ConnectionId;
                     }
                 }
 
