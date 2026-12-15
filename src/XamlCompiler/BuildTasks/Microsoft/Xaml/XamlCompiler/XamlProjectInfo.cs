@@ -43,6 +43,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
 
         public bool ShouldGenerateDisableXBind { get; set; }
 
+        // EnableXamlUpdatableCodegen (C#): see CSharp_CodeGenerator.IsUpdatableCodegen.
+        public bool IsUpdatableCodegen { get; set; }
+
         // Properties only relevent for C++
         public Dictionary<String, String> ClassToHeaderFileMap { get; set; }
 
