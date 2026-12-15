@@ -183,6 +183,13 @@ public:
         _In_ InstanceHandle xamlRootHandle,
         _Outptr_ IInspectable** ppLayer) override;
 
+    STDMETHOD(QueryXamlDiagnostics)(
+        _In_ REFIID riid,
+        _COM_Outptr_ void** ppInterface) override
+    {
+        return m_xamlDiagnostics.CopyTo(riid, ppInterface);
+    }
+
     STDMETHOD(GetDispatcher)(
         _Outptr_ IInspectable** ppDispatcher) override;
 
