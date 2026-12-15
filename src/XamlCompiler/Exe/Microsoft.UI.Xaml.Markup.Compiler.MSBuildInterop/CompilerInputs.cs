@@ -112,7 +112,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.MSBuildInterop
         public string EnabledXamlOptionalChanges { get; set; }
         public string DisabledXamlOptionalChanges { get; set; }
         public bool EnableXamlUpdatableCodegen { get; set; }
-        public bool EnableXamlMarkupUpdates { get; set; }
 
         public static CompilerInputs FromMSBuildTaskInputs(ICompileXamlInputs i)
         {
@@ -163,7 +162,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.MSBuildInterop
             r.EnabledXamlOptionalChanges = i.EnabledXamlOptionalChanges;
             r.DisabledXamlOptionalChanges = i.DisabledXamlOptionalChanges;
             r.EnableXamlUpdatableCodegen = i.EnableXamlUpdatableCodegen;
-            r.EnableXamlMarkupUpdates = i.EnableXamlMarkupUpdates;
             return r;
         }
 

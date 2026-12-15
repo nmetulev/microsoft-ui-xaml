@@ -133,16 +133,14 @@ namespace ");
             this.Write(this.ToStringHelper.ToStringWithCulture(Globalize(KnownTypes.IXamlMetadataProvider)));
             this.Write(" otherProvider);\r\n");
  }
-            this.Write(this.ToStringHelper.ToStringWithCulture(MarkupUpdatesImport));
             this.Write("        /// <summary>\r\n        /// InitializeComponent()\r\n        /// </summary>\r" +
                     "\n        ");
             this.Write(this.ToStringHelper.ToStringWithCulture(GeneratedCodeAttribute));
             this.Write("\r\n        ");
             this.Write(this.ToStringHelper.ToStringWithCulture(DebuggerNonUserCodeAttribute));
             this.Write("\r\n        public void InitializeComponent()\r\n        {\r\n            if (_contentL" +
-                    "oaded)\r\n                return;\r\n\r\n            _contentLoaded = true;\r\n\r\n");
-            this.Write(this.ToStringHelper.ToStringWithCulture(AllowMarkupUpdatesCall));
-            this.Write("            global::System.Uri resourceLocator = new global::System.Uri(\"");
+                    "oaded)\r\n                return;\r\n\r\n            _contentLoaded = true;\r\n\r\n       " +
+                    "     global::System.Uri resourceLocator = new global::System.Uri(\"");
             this.Write(this.ToStringHelper.ToStringWithCulture(Model.GetLoadComponentUri(Model.CodeInfo.PriIndexName, Model.CodeInfo.BaseApparentRelativePath)));
             this.Write("\");\r\n            ");
             this.Write(this.ToStringHelper.ToStringWithCulture(Globalize(KnownTypes.Application)));

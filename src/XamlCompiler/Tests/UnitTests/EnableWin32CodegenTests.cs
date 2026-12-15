@@ -27,12 +27,6 @@ namespace UnitTests
         // are imported, as an app's project file would set them.
         private static string Evaluate(params string[] properties)
         {
-            return EvaluateProperty("EnableWin32Codegen", properties);
-        }
-
-        // The value of the property name after the targets evaluate, for a project that sets properties.
-        internal static string EvaluateProperty(string name, params string[] properties)
-        {
             Assert.IsTrue(File.Exists(TargetsPath), "Targets file not found: " + TargetsPath);
 
             string propertyXml = string.Concat(properties.Select(p =>
@@ -55,7 +49,7 @@ namespace UnitTests
                 using (var collection = new ProjectCollection())
                 {
                     var project = new Project(projectPath, null, null, collection);
-                    return project.GetPropertyValue(name);
+                    return project.GetPropertyValue("EnableWin32Codegen");
                 }
             }
             finally

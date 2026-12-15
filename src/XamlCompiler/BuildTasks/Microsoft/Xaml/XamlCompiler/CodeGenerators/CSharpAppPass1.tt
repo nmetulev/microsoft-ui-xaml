@@ -97,7 +97,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
         }
         partial void _AddOtherProvider(<#=Globalize(KnownTypes.IXamlMetadataProvider)#> otherProvider);
 <# }#>
-<#=MarkupUpdatesImport#>        /// <summary>
+        /// <summary>
         /// InitializeComponent()
         /// </summary>
         <#=GeneratedCodeAttribute#>
@@ -109,7 +109,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 
             _contentLoaded = true;
 
-<#=AllowMarkupUpdatesCall#>            global::System.Uri resourceLocator = new global::System.Uri("<#=Model.GetLoadComponentUri(Model.CodeInfo.PriIndexName, Model.CodeInfo.BaseApparentRelativePath)#>");
+            global::System.Uri resourceLocator = new global::System.Uri("<#=Model.GetLoadComponentUri(Model.CodeInfo.PriIndexName, Model.CodeInfo.BaseApparentRelativePath)#>");
             <#=Globalize(KnownTypes.Application)#>.LoadComponent(this, resourceLocator);
 
 #if DEBUG && !DISABLE_XAML_GENERATED_BINDING_DEBUG_OUTPUT

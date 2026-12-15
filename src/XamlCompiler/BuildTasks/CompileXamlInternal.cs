@@ -188,9 +188,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         public bool EnableXamlUpdatableCodegen { get; set; }
         internal bool IsUpdatableCodegen => EnableXamlUpdatableCodegen && Language?.Name == ProgrammingLanguage.CSharp;
 
-        // The generated App code allows markup updates from a diagnostics tool (IXamlMarkupUpdateService). C# only.
-        public bool EnableXamlMarkupUpdates { get; set; }
-
         // Set by the compiler service (XamlCompilerService): the XAML files to compile, as full paths. The other pages
         // count as up to date, whatever their timestamps.
         internal ISet<string> ServiceFiles { get; set; }
@@ -365,7 +362,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             EnabledXamlOptionalChanges = i.EnabledXamlOptionalChanges;
             DisabledXamlOptionalChanges = i.DisabledXamlOptionalChanges;
             EnableXamlUpdatableCodegen = i.EnableXamlUpdatableCodegen;
-            EnableXamlMarkupUpdates = i.EnableXamlMarkupUpdates;
             if (IsUpdatableCodegen)
             {
                 Language = Language.WithPass1Extension(".i.g.cs");
@@ -581,13 +577,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             if (string.Compare(SaveState.DisabledXamlOptionalChanges ?? string.Empty, DisabledXamlOptionalChanges ?? string.Empty, StringComparison.Ordinal) != 0)
             {
                 SaveState.DisabledXamlOptionalChanges = DisabledXamlOptionalChanges;
-                changed = true;
-            }
-
-            // EnableXamlMarkupUpdates also changes only the generated App code.
-            if (SaveState.EnableXamlMarkupUpdates != EnableXamlMarkupUpdates)
-            {
-                SaveState.EnableXamlMarkupUpdates = EnableXamlMarkupUpdates;
                 changed = true;
             }
 
@@ -2168,7 +2157,6 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             projectInfo.IsLibrary = IsOutputTypeLibrary || IsOutputTypeWinMd;
             projectInfo.ShouldGenerateDisableXBind = this.EnableXBindDiagnostics;
             projectInfo.IsUpdatableCodegen = this.IsUpdatableCodegen;
-            projectInfo.AllowMarkupUpdates = this.EnableXamlMarkupUpdates;
             projectInfo.EnableTypeInfoReflection = EnableTypeInfoReflection;
             projectInfo.EnableDefaultValidationContextGeneration = EnableDefaultValidationContextGeneration;
 

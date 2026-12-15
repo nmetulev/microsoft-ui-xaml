@@ -115,8 +115,5 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.MSBuildInterop
 
         // C# code generation that a .NET metadata update can change (EnableXamlUpdatableCodegen).
         bool EnableXamlUpdatableCodegen { get; set; }
-
-        // The generated App code allows markup updates from a diagnostics tool (EnableXamlMarkupUpdates).
-        bool EnableXamlMarkupUpdates { get; set; }
     }
 }
