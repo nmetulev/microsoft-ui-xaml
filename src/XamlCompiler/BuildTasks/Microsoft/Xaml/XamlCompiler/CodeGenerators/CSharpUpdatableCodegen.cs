@@ -5,7 +5,23 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.CodeGen
 {
     // EnableXamlUpdatableCodegen: the code the C# templates add so that a .NET metadata update (Edit and Continue) can
     // change the app after the compiler service compiles a page again. Each piece is empty without it, so other builds
-    // generate the same code as before.
+    // generate the same code as before. CSharpAppPass1 has the pieces for EnableXamlMarkupUpdates.
+
+    internal partial class CSharpAppPass1
+    {
+        // EnableXamlMarkupUpdates: when the app starts, it tells WinUI that a diagnostics tool can give it new compiled
+        // markup (IXamlMarkupUpdateService in XamlOM.WinUI.idl). XamlAllowMarkupUpdates is a flat export of
+        // Microsoft.UI.Xaml.dll. App.InitializeComponent runs in every app, also with DISABLE_XAML_GENERATED_MAIN.
+        public string MarkupUpdatesImport => !ProjectInfo.AllowMarkupUpdates ? string.Empty :
+            "        [global::System.Runtime.InteropServices.DllImport(\"Microsoft.ui.xaml.dll\")]\r\n" +
+            "        private static extern void XamlAllowMarkupUpdates();\r\n" +
+            "\r\n";
+
+        public string AllowMarkupUpdatesCall => !ProjectInfo.AllowMarkupUpdates ? string.Empty :
+            "            // EnableXamlMarkupUpdates: a diagnostics tool can give this app new compiled markup.\r\n" +
+            "            XamlAllowMarkupUpdates();\r\n" +
+            "\r\n";
+    }
 
     internal partial class CSharpPagePass1
     {

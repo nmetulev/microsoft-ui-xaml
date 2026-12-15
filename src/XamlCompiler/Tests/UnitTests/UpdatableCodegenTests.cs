@@ -36,6 +36,14 @@ namespace UnitTests
     </StackPanel>
 </Page>";
 
+        private const string App = @"<Application x:Class='LibManagedDll.App'
+    xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+    xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    <Application.Resources>
+        <SolidColorBrush x:Key='Accent' Color='Teal' />
+    </Application.Resources>
+</Application>";
+
         TestHelper _testHelper;
 
         [TestInitialize]
@@ -52,7 +60,12 @@ namespace UnitTests
             // Line endings are compared as lines, because git can check the masters out with either.
             string masters = Path.Combine(Path.GetDirectoryName(typeof(UpdatableCodegenTests).Assembly.Location), "TestMasters", "UpdatableCodegen");
             var mismatches = new List<string>();
-            foreach (KeyValuePair<string, string> file in GenerateCSharp(Page))
+            var files = GenerateCSharp(Page).ToList();
+            foreach (bool isPass1 in new[] { true, false })
+            {
+                files.Add(new KeyValuePair<string, string>("App." + (isPass1 ? "Pass1" : "Pass2") + ".txt", GenerateApp(isPass1, allowMarkupUpdates: false)));
+            }
+            foreach (KeyValuePair<string, string> file in files)
             {
                 string master = Path.Combine(masters, file.Key);
                 if (!File.Exists(master) || File.ReadAllText(master).Replace("\r\n", "\n") != file.Value.Replace("\r\n", "\n"))
@@ -325,7 +338,8 @@ namespace UnitTests
             foreach (bool isPass1 in new[] { true, false })
             {
                 var context = new CodeGeneratorProjectContext(new Version(KnownVersions.Latest), "UpdatableCodegen") { IsPass1 = isPass1 };
-                context.ProjectInfo.Instance.GetType().GetProperty("IsUpdatableCodegen").SetValue(context.ProjectInfo.Instance, false);
+                // "?.": the compiler from before the switch existed generates the masters with this method too.
+                context.ProjectInfo.Instance.GetType().GetProperty("IsUpdatableCodegen")?.SetValue(context.ProjectInfo.Instance, false);
                 // As in a Debug build.
                 context.ProjectInfo.Instance.GetType().GetProperty("ShouldGenerateDisableXBind").SetValue(context.ProjectInfo.Instance, true);
                 string pass = isPass1 ? "Pass1" : "Pass2";
@@ -340,6 +354,80 @@ namespace UnitTests
                 }
             }
             return files;
+        }
+
+        [TestMethod]
+        public void UpdatableCodegen_MarkupUpdatesAddOnlyAStartupCallToTheApp()
+        {
+            // EnableXamlMarkupUpdates: App.InitializeComponent tells WinUI that the app allows markup updates.
+            string off = GenerateApp(isPass1: true, allowMarkupUpdates: false);
+            string on = GenerateApp(isPass1: true, allowMarkupUpdates: true);
+            const string import =
+                "        [global::System.Runtime.InteropServices.DllImport(\"Microsoft.ui.xaml.dll\")]\r\n" +
+                "        private static extern void XamlAllowMarkupUpdates();\r\n" +
+                "\r\n";
+            const string call =
+                "            // EnableXamlMarkupUpdates: a diagnostics tool can give this app new compiled markup.\r\n" +
+                "            XamlAllowMarkupUpdates();\r\n" +
+                "\r\n";
+
+            StringAssert.Contains(on, import + "        /// <summary>\r\n        /// InitializeComponent()", on);
+            StringAssert.Contains(on, "_contentLoaded = true;\r\n\r\n" + call + "            global::System.Uri resourceLocator", on);
+            Assert.AreEqual(off, on.Replace(import, string.Empty).Replace(call, string.Empty));
+            Assert.AreEqual(GenerateApp(isPass1: false, allowMarkupUpdates: false), GenerateApp(isPass1: false, allowMarkupUpdates: true), "pass 2 doesn't change");
+        }
+
+        [TestMethod]
+        public void UpdatableCodegen_SavedStateRecordsMarkupUpdatesOnlyWhenOn()
+        {
+            // A change of EnableXamlMarkupUpdates regenerates the App code (DidXamlOptionalChangesChange compares it with
+            // the saved state). A build without it writes the same saved state as before.
+            string file = Path.Combine(Path.GetTempPath(), "UpdatableCodegenTests", Guid.NewGuid().ToString("N") + ".xml");
+            var manager = new ProxyHelper("Microsoft.UI.Xaml.Markup.Compiler.SavedStateManager");
+            Func<object> load = () => manager.GetStaticMethod("Load").Invoke(null, new object[] { file });
+            Action<object, bool> save = (state, value) =>
+            {
+                state.GetType().GetProperty("EnableXamlMarkupUpdates").SetValue(state, value);
+                state.GetType().GetMethod("Save").Invoke(state, null);
+            };
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                save(load(), true);
+                Assert.IsTrue((bool)load().GetType().GetProperty("EnableXamlMarkupUpdates").GetValue(load()));
+                save(load(), false);
+                Assert.IsFalse(File.ReadAllText(file).Contains("EnableXamlMarkupUpdates"), File.ReadAllText(file));
+                Assert.IsFalse((bool)load().GetType().GetProperty("EnableXamlMarkupUpdates").GetValue(load()));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [TestMethod]
+        public void UpdatableCodegen_SwitchesAreOffInEveryConfiguration()
+        {
+            foreach (string configuration in new[] { "Debug", "Release" })
+            {
+                Assert.AreEqual("false", EnableWin32CodegenTests.EvaluateProperty("EnableXamlUpdatableCodegen", "Configuration=" + configuration), configuration);
+                Assert.AreEqual("false", EnableWin32CodegenTests.EvaluateProperty("EnableXamlMarkupUpdates", "Configuration=" + configuration), configuration);
+            }
+            Assert.AreEqual("true", EnableWin32CodegenTests.EvaluateProperty("EnableXamlMarkupUpdates", "EnableXamlMarkupUpdates=true"));
+        }
+
+        // The App's code for one pass. The XAML file's path (in the checksum) is replaced.
+        private string GenerateApp(bool isPass1, bool allowMarkupUpdates)
+        {
+            DirectUISchemaContext schema = _testHelper.LoadSchema(SchemaMode.ManagedRuntime | SchemaMode.LoadUserDll);
+            var context = new CodeGeneratorProjectContext(new Version(KnownVersions.Latest), "UpdatableCodegenApp") { IsPass1 = isPass1, IsApplication = true };
+            // "?.": the compiler from before the switch existed generates the masters with this method too.
+            context.ProjectInfo.Instance.GetType().GetProperty("AllowMarkupUpdates")?.SetValue(context.ProjectInfo.Instance, allowMarkupUpdates);
+            // CompileXamlInternal always sets these; the App's Main reads them.
+            context.ProjectInfo.Instance.GetType().GetProperty("EnabledXamlOptionalChanges").SetValue(context.ProjectInfo.Instance, new List<string>());
+            context.ProjectInfo.Instance.GetType().GetProperty("DisabledXamlOptionalChanges").SetValue(context.ProjectInfo.Instance, new List<string>());
+            return string.Join(Environment.NewLine, _testHelper.GenerateCodeBehind(context, new List<string> { App }, schema, CodeGenLanguage.CSharp)
+                .Select(f => Regex.Replace(f.Contents, @"^#pragma checksum ""[^""]*""", "#pragma checksum \"App.xaml\"")));
         }
 
         private string Generate(string xaml, DirectUISchemaContext schema, bool isPass1, bool updatable)

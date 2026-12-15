@@ -6,8 +6,10 @@ gets exactly what a build would produce. Two pieces make that practical:
 1. **Serve mode**: `XamlCompiler.exe --serve` keeps the compiler loaded and compiles only the pages that changed.
 2. **Updatable code generation** (opt-in, C#): the generated code is shaped so that a .NET metadata update (Edit and
    Continue) can apply each new compile to the running app.
+3. **Allowing markup updates** (opt-in, C#): the generated `App` code tells WinUI at startup that a diagnostics tool can
+   give the app new compiled markup.
 
-Builds that don't ask for either are unchanged.
+Builds that don't ask for these are unchanged.
 
 ## Serve mode
 
@@ -117,3 +119,35 @@ carries on from what was accepted. After a new build, the session files are igno
   generates such a member, the tool has to keep it in the C# it compiles.
 - `ApiInformation` flags for conditional XAML namespaces still have static initializers.
 - C++/WinRT and VB get none of the code generation changes.
+
+## Allowing markup updates
+
+`EnableXamlMarkupUpdates=true` (an MSBuild property, off by default in every configuration) says that the app allows a
+diagnostics tool to give it new compiled markup (`IXamlMarkupUpdateService` in `XamlOM.WinUI.idl`). For a C# app, the
+compiler then adds a startup call to the generated `App.InitializeComponent`:
+
+```csharp
+[global::System.Runtime.InteropServices.DllImport("Microsoft.ui.xaml.dll")]
+private static extern void XamlAllowMarkupUpdates();
+
+public void InitializeComponent()
+{
+    if (_contentLoaded)
+        return;
+
+    _contentLoaded = true;
+
+    // EnableXamlMarkupUpdates: a diagnostics tool can give this app new compiled markup.
+    XamlAllowMarkupUpdates();
+
+    global::System.Uri resourceLocator = new global::System.Uri("ms-appx:///App.xaml");
+    ...
+```
+
+`XamlAllowMarkupUpdates` is a flat export of `Microsoft.UI.Xaml.dll`. WinUI records the call in a flag for the life of
+the process. The `App` constructor calls `InitializeComponent`, also in apps with `DISABLE_XAML_GENERATED_MAIN`. When
+the property is off, the generated code doesn't change (`UpdatableCodegen_OffMatchesMasters` covers the `App` code too).
+The compiler records the property in its saved state, so changing it regenerates the `App` code.
+
+The property is independent of `EnableXamlUpdatableCodegen`. A tool that uses serve mode to update a running app sets
+both. Apps without a generated `App` class, and C++/WinRT and VB apps, don't get the call.

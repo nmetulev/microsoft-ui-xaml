@@ -121,6 +121,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.Tasks
         public string EnabledXamlOptionalChanges { get; set; } = string.Empty;
         public string DisabledXamlOptionalChanges { get; set; } = string.Empty;
         public bool EnableXamlUpdatableCodegen { get; set; }
+        public bool EnableXamlMarkupUpdates { get; set; }
         #endregion
 
         #region ICompileXamlOutputs backing fields

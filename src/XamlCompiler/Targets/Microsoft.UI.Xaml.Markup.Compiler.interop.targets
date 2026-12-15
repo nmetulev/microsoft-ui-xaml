@@ -86,6 +86,11 @@ Licensed under the MIT License. See LICENSE in the project root for license info
              docs\design-notes\xamlcompiler-serve-mode.md. -->
         <EnableXamlUpdatableCodegen Condition="'$(EnableXamlUpdatableCodegen)' == ''">false</EnableXamlUpdatableCodegen>
 
+        <!-- C# only, opt-in: the app allows a diagnostics tool to give it new compiled markup (IXamlMarkupUpdateService in
+             XamlOM.WinUI.idl). The generated App.InitializeComponent then calls XamlAllowMarkupUpdates in
+             Microsoft.UI.Xaml.dll when the app starts. Off by default in every configuration. Don't ship an app with it. -->
+        <EnableXamlMarkupUpdates Condition="'$(EnableXamlMarkupUpdates)' == ''">false</EnableXamlMarkupUpdates>
+
         <!-- Determine whether we are building for Win32 or UWP, while respecting any overrides.
              Win32 apps get an STA entry point. UWP apps keep an MTA entry point for CoreApplication. -->
 
@@ -438,7 +443,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
                 DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+                EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" >
 
                 <Output Condition="'$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
 
@@ -492,7 +498,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
             PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
             EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
             DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
+            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+            EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 
@@ -570,7 +577,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
                 DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+                EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" >
 
                 <Output Condition=" '$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
 
@@ -624,7 +632,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
                 DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+                EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 
@@ -750,7 +759,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
                 DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+                EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" >
 
                 <Output Condition=" '$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
                 <Output Condition=" '$(ManagedAssembly)'=='false' " ItemName="XamlGFiles" TaskParameter="GeneratedCodeFiles" />
@@ -813,7 +823,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
             PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
             EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
             DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
-            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
+            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)"
+            EnableXamlMarkupUpdates="$(EnableXamlMarkupUpdates)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 

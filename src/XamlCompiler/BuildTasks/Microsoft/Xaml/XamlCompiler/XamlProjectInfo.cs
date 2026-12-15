@@ -46,6 +46,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         // EnableXamlUpdatableCodegen (C#): see CSharp_CodeGenerator.IsUpdatableCodegen.
         public bool IsUpdatableCodegen { get; set; }
 
+        // EnableXamlMarkupUpdates (C#): the generated App code allows markup updates (see CSharpAppPass1).
+        public bool AllowMarkupUpdates { get; set; }
+
         // Properties only relevent for C++
         public Dictionary<String, String> ClassToHeaderFileMap { get; set; }
 

@@ -29,6 +29,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         public string XamlFeatureControlFlags { get; set; }
         public string EnabledXamlOptionalChanges { get; set; }
         public string DisabledXamlOptionalChanges { get; set; }
+        public bool EnableXamlMarkupUpdates { get; set; }
         public bool? XamlTypeInfoHasMetadataProvider { get; set; }
         public HashSet<String> ReferenceAssemblyList { get; private set; }
         public Dictionary<String, Guid> ReferenceAssemblyGuids { get; private set; }
@@ -197,6 +198,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         private const string XMLNAME_XamlFeatureControlFlags = "XamlFeatureControlFlags";
         private const string XMLNAME_EnabledXamlOptionalChanges = "EnabledXamlOptionalChanges";
         private const string XMLNAME_DisabledXamlOptionalChanges = "DisabledXamlOptionalChanges";
+        private const string XMLNAME_EnableXamlMarkupUpdates = "EnableXamlMarkupUpdates";
         private const string XMLNAME_XamlTypeInfoHasMetadataProvider = "XamlTypeInfoHasMetadataProvider";
 
         // ------  private -------------
@@ -235,6 +237,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
 
                                         case XMLNAME_DisabledXamlOptionalChanges:
                                             DisabledXamlOptionalChanges = child.InnerText;
+                                            break;
+
+                                        case XMLNAME_EnableXamlMarkupUpdates:
+                                            EnableXamlMarkupUpdates = child.InnerText == "True";
                                             break;
 
                                         case XMLNAME_XamlTypeInfoHasMetadataProvider:
@@ -331,6 +337,11 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 writer.WriteElementString(XMLNAME_XamlFeatureControlFlags, XamlFeatureControlFlags);
                 writer.WriteElementString(XMLNAME_EnabledXamlOptionalChanges, EnabledXamlOptionalChanges);
                 writer.WriteElementString(XMLNAME_DisabledXamlOptionalChanges, DisabledXamlOptionalChanges);
+                // Only when it is on, so that the file of a build without it doesn't change.
+                if (EnableXamlMarkupUpdates)
+                {
+                    writer.WriteElementString(XMLNAME_EnableXamlMarkupUpdates, EnableXamlMarkupUpdates.ToString());
+                }
                 if (XamlTypeInfoHasMetadataProvider.HasValue)
                 {
                     writer.WriteElementString(XMLNAME_XamlTypeInfoHasMetadataProvider, XamlTypeInfoHasMetadataProvider.Value.ToString());
