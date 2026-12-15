@@ -8,7 +8,7 @@
 
 // Markup updates: a diagnostics tool gives a running app new compiled markup (.xbf) for its own components. The only
 // entry point is IXamlMarkupUpdateService on the XamlDiagnostics instance the tool is sited with (XamlOM.WinUI.idl).
-// It works only in apps built with the permission file (XamlMarkupUpdateRegistry.h) while the tool is attached.
+// It works only in apps that allow it (AllowForApp) while the tool is attached.
 // Until a tool replaces markup, nothing here changes behavior.
 //
 // The counters and the probe are inline so the parser, which also ships in binaries without the rest (GenXbf), can
@@ -42,10 +42,14 @@ namespace XamlMarkupUpdate
         return probe != nullptr && probe(uri, count);
     }
 
-    // True when the app carries the permission file (computed once).
+    // The exported XamlAllowMarkupUpdates. An app built with EnableXamlMarkupUpdates=true calls it from the generated
+    // App.InitializeComponent. There is no way to turn it off again.
+    void AllowForApp();
+
+    // True after AllowForApp.
     bool IsEnabledForApp();
 
-    // True when the app carries the permission file and a diagnostics tool is attached.
+    // True when the app allows markup updates and a diagnostics tool is attached.
     bool IsAllowed();
 
     // IXamlMarkupUpdateService::SetComponentXbf. *reason receives why the URI or content was refused.

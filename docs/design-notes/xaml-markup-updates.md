@@ -29,12 +29,20 @@ The runtime does not change objects that already exist. The tool decides what to
 The runtime accepts the calls only when both of these conditions are true:
 
 - A diagnostics tool is attached (the XamlDiagnostics runtime feature is on).
-- The app has the file `Microsoft.UI.Xaml.MarkupUpdates.enabled` at its root. The root is the package folder for a
-  packaged app, or the folder of the executable for an app without a package.
+- The app allowed markup updates when it started: it called `XamlAllowMarkupUpdates`, a flat export of
+  `Microsoft.UI.Xaml.dll`.
 
-The XAML build writes this file only when the project sets `EnableXamlMarkupUpdates=true`. The default is `false`. When
-the property is `false`, the build deletes a file that an earlier build left. If the file is not there, every method
-returns `E_XAMLMARKUPUPDATE_NOTENABLED` and the runtime does not change its behavior.
+The app declares this in its own code. When a C# project sets `EnableXamlMarkupUpdates=true`, the XAML compiler adds the
+call to the generated `App.InitializeComponent`. The default is `false`, and then the generated code has no call. An app
+without a generated `App` class (for example, an app with XAML islands) can call the export from its own startup code.
+
+The runtime records the call in one process-wide flag. The flag stays on until the process ends. Each method checks
+both conditions when it is called. If either is false, the method returns `E_XAMLMARKUPUPDATE_NOTENABLED` and the
+runtime does not change its behavior.
+
+The flag records the developer's intent. It is not a boundary against code that already runs in the app process. Such
+code can call the export, as it can change the app in other ways. A diagnostics tool must already be able to load a dll
+into the app to attach.
 
 ## How it works
 

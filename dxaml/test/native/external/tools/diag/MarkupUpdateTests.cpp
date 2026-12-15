@@ -27,8 +27,7 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
         {
             const wchar_t c_pageUri[] = L"ms-appx:///resources/native/tools/MarkupUpdatePage.xaml";
 
-            // The app root, as the runtime finds it: the package folder, or the folder of the executable for a
-            // process without a package.
+            // The package folder, or the folder of the executable for a process without a package.
             std::filesystem::path AppRoot()
             {
                 UINT32 length = 0;
@@ -53,16 +52,14 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
                 return packaged ? AppRoot() : AppRoot() / L"Test";
             }
 
-            std::filesystem::path PermissionFile()
-            {
-                return AppRoot() / L"Microsoft.UI.Xaml.MarkupUpdates.enabled";
-            }
-
+            // What the generated App.InitializeComponent of an app built with EnableXamlMarkupUpdates=true does.
             void AllowMarkupUpdates()
             {
-                LOG_OUTPUT(L"App root: %s", AppRoot().c_str());
-                std::ofstream(PermissionFile()) << "Test";
-                VERIFY_IS_TRUE(std::filesystem::exists(PermissionFile()));
+                const HMODULE xaml = GetModuleHandleW(L"Microsoft.UI.Xaml.dll");
+                VERIFY_IS_NOT_NULL(xaml);
+                const auto allow = reinterpret_cast<void(WINAPI*)()>(GetProcAddress(xaml, "XamlAllowMarkupUpdates"));
+                VERIFY_IS_NOT_NULL(allow);
+                allow();
             }
 
             // The .xbf that the build made from MarkupUpdatePageNew.xaml.
@@ -135,8 +132,6 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
 
         bool MarkupUpdateTests::TestSetup()
         {
-            std::error_code ignored;
-            std::filesystem::remove(PermissionFile(), ignored);
             TestServices::WindowHelper->InitializeXaml(ref new MetadataProvider(), ref new CustomMetadataRegistrar<shared_types::CustomUserControl>());
             return EnsureTapLoaded();
         }
@@ -145,8 +140,6 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
         {
             TestServices::WindowHelper->ShutdownXaml();
             TestServices::WindowHelper->VerifyTestCleanup();
-            std::error_code ignored;
-            std::filesystem::remove(PermissionFile(), ignored);
             return true;
         }
 
@@ -235,7 +228,7 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
             });
         }
 
-        void MarkupUpdateTests::RefusedWithoutPermissionFile()
+        void MarkupUpdateTests::RefusedUntilTheAppAllows()
         {
             wrl::ComPtr<IXamlMarkupUpdateService> service;
             VERIFY_SUCCEEDED(m_tap->QueryXamlDiagnostics(IID_PPV_ARGS(&service)));
@@ -256,6 +249,9 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
                 VERIFY_ARE_EQUAL(std::wstring(L"first"), TextOf(page));
             });
             VERIFY_ARE_EQUAL(0u, callback->Uris.size());
+
+            AllowMarkupUpdates();
+            VERIFY_SUCCEEDED(service->SetComponentXbf(c_pageUri, static_cast<UINT32>(xbf.size()), xbf.data()));
         }
     }
 } } } } }

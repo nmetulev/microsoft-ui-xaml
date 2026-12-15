@@ -130,12 +130,6 @@ namespace Windows { namespace UI { namespace Xaml { namespace Tests { namespace 
         VERIFY_IS_FALSE(list.HasItems());
     }
 
-    void XamlMarkupUpdateRegistryUnitTests::PermissionFilePath()
-    {
-        VERIFY_ARE_EQUAL(std::wstring(L"C:\\App\\Microsoft.UI.Xaml.MarkupUpdates.enabled"), XamlMarkupUpdate::PermissionFilePath(L"C:\\App"));
-        VERIFY_ARE_EQUAL(std::wstring(L"C:\\App\\Microsoft.UI.Xaml.MarkupUpdates.enabled"), XamlMarkupUpdate::PermissionFilePath(L"C:\\App\\"));
-    }
-
     void XamlMarkupUpdateRegistryUnitTests::SubscriberAddedDuringRemovalIsSeen()
     {
         for (int round = 0; round < 200; ++round)

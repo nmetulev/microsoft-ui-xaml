@@ -20,20 +20,6 @@
 
 namespace XamlMarkupUpdate
 {
-    // The file the XAML build writes to an app's output folder (and so its package root) when the project sets
-    // EnableXamlMarkupUpdates=true. Without it, the runtime refuses every markup update request.
-    inline constexpr wchar_t c_permissionFileName[] = L"Microsoft.UI.Xaml.MarkupUpdates.enabled";
-
-    inline std::wstring PermissionFilePath(std::wstring_view appFolder)
-    {
-        std::wstring path(appFolder);
-        if (!path.empty() && path.back() != L'\\' && path.back() != L'/')
-        {
-            path += L'\\';
-        }
-        return path + c_permissionFileName;
-    }
-
     inline bool EndsWith(std::wstring_view text, std::wstring_view suffix)
     {
         return text.size() > suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;

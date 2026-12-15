@@ -80,10 +80,6 @@ Licensed under the MIT License. See LICENSE in the project root for license info
         <EnabledXamlOptionalChanges Condition="'$(EnabledXamlOptionalChanges)' == ''"></EnabledXamlOptionalChanges>
         <DisabledXamlOptionalChanges Condition="'$(DisabledXamlOptionalChanges)' == ''"></DisabledXamlOptionalChanges>
 
-        <!-- Markup updates: a diagnostics tool can give the running app new compiled markup (IXamlMarkupUpdateService in
-             XamlOM.WinUI.idl). The runtime allows this only in apps built with EnableXamlMarkupUpdates=true. Off by default. -->
-        <EnableXamlMarkupUpdates Condition="'$(EnableXamlMarkupUpdates)' == ''">false</EnableXamlMarkupUpdates>
-
         <!-- Determine whether we are building for Win32 or UWP, while respecting any overrides.
              Win32 apps get an STA entry point. UWP apps keep an MTA entry point for CoreApplication. -->
 
@@ -1198,35 +1194,6 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                                                              '$(TargetPlatformVersion)' &gt;= '8.0'">true</SDKReferenceWarnOnMissingMaxPlatformVersion>
     </PropertyGroup>
 
-    <!-- Writes Microsoft.UI.Xaml.MarkupUpdates.enabled to the app's output (and so to its package root) when the project
-         sets EnableXamlMarkupUpdates=true. Microsoft.UI.Xaml looks for this file before it accepts a markup update request
-         from a diagnostics tool. Only applications get the file. -->
-    <PropertyGroup>
-        <_XamlMarkupUpdatesFileName>Microsoft.UI.Xaml.MarkupUpdates.enabled</_XamlMarkupUpdatesFileName>
-        <_XamlMarkupUpdatesIsApplication Condition="'$(OutputType)' == 'WinExe' OR '$(OutputType)' == 'Exe' OR '$(OutputType)' == 'AppContainerExe' OR '$(ConfigurationType)' == 'Application'">true</_XamlMarkupUpdatesIsApplication>
-    </PropertyGroup>
-
-    <Target Name="_AddXamlMarkupUpdatesFile"
-            BeforeTargets="AssignTargetPaths"
-            Condition="'$(EnableXamlMarkupUpdates)' == 'true' AND '$(_XamlMarkupUpdatesIsApplication)' == 'true'">
-        <WriteLinesToFile File="$(IntermediateOutputPath)$(_XamlMarkupUpdatesFileName)"
-                          Lines="This build allows XAML markup updates from a diagnostics tool (EnableXamlMarkupUpdates=true)."
-                          Overwrite="true"
-                          WriteOnlyWhenDifferent="true" />
-        <ItemGroup>
-            <Content Include="$(IntermediateOutputPath)$(_XamlMarkupUpdatesFileName)"
-                     Link="$(_XamlMarkupUpdatesFileName)"
-                     CopyToOutputDirectory="PreserveNewest" />
-            <FileWrites Include="$(IntermediateOutputPath)$(_XamlMarkupUpdatesFileName)" />
-        </ItemGroup>
-    </Target>
-
-    <!-- Remove the file that an earlier build with EnableXamlMarkupUpdates=true left in the output. -->
-    <Target Name="_RemoveStaleXamlMarkupUpdatesFile"
-            AfterTargets="CopyFilesToOutputDirectory"
-            Condition="'$(EnableXamlMarkupUpdates)' != 'true'">
-        <Delete Files="$(OutDir)$(_XamlMarkupUpdatesFileName)" ContinueOnError="true" />
-    </Target>
 
     <Import Project="ImportAfter\*"/>
 

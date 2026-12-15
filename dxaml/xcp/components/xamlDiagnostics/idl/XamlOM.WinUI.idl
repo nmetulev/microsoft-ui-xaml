@@ -63,9 +63,9 @@ interface IXamlDiagnostics2 : IUnknown
 // runtime that the app's types changed. The tool then creates again what it changed (for example, it navigates a
 // Frame to the page again). Objects that already exist keep their content.
 //
-// Only apps that the developer builds with the property EnableXamlMarkupUpdates=true allow this. That property makes
-// the XAML build write the file Microsoft.UI.Xaml.MarkupUpdates.enabled to the app's output folder (and so to its
-// package root). Without that file, every method returns E_XAMLMARKUPUPDATE_NOTENABLED and nothing changes.
+// Only apps that the developer builds with the property EnableXamlMarkupUpdates=true allow this. With that property,
+// the generated App.InitializeComponent calls XamlAllowMarkupUpdates, a flat export of Microsoft.UI.Xaml.dll, when the
+// app starts. Until that call, every method returns E_XAMLMARKUPUPDATE_NOTENABLED and nothing changes.
 
 cpp_quote("#define E_XAMLMARKUPUPDATE_NOTENABLED MAKE_HRESULT(SEVERITY_ERROR, FACILITY_XAML, 41L)")
 

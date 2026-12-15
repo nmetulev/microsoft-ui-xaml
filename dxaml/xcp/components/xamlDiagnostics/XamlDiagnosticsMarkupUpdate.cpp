@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 // IXamlMarkupUpdateService (XamlOM.WinUI.idl): lets the diagnostics tool this instance is sited with give the app new
-// compiled markup while it runs. Every method refuses unless the app carries the permission file.
+// compiled markup while it runs. Every method refuses unless the app allows it (XamlAllowMarkupUpdates).
 
 #include "precomp.h"
 #include "XamlDiagnostics.h"
@@ -35,7 +35,7 @@ namespace
             ? S_OK
             : Refuse(E_XAMLMARKUPUPDATE_NOTENABLED,
                 L"Markup updates are not enabled for this app. Set the EnableXamlMarkupUpdates project property to "
-                L"true and build the app again.");
+                L"true and build the app again. The app's generated App code then calls XamlAllowMarkupUpdates.");
     }
 }
 

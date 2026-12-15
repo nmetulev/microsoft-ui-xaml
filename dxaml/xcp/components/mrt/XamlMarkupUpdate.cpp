@@ -2,12 +2,11 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 // Markup updates: the replaced .xbf of each component, which the parser reads in place of the file in the app, and
-// the permission file check. See XamlMarkupUpdate.h.
+// whether the app allows markup updates. See XamlMarkupUpdate.h.
 
 #include "precomp.h"
 #include <BasePALResource.h>
 #include <PalResourceManager.h>
-#include <appmodel.h>
 #include <XamlMarkupUpdate.h>
 #include <XamlMarkupUpdateRegistry.h>
 #include "ResourceMemory.h"
@@ -53,54 +52,19 @@ namespace
         XamlMarkupUpdate::XbfContent m_content;
     };
 
-    // ms-appx:/// is the package root for a packaged app, and the executable's folder otherwise.
-    bool HasPermissionFile()
-    {
-        std::wstring folder;
-        UINT32 length = 0;
-        if (GetCurrentPackagePath(&length, nullptr) == ERROR_INSUFFICIENT_BUFFER)
-        {
-            folder.resize(length);
-            if (GetCurrentPackagePath(&length, folder.data()) != ERROR_SUCCESS)
-            {
-                return false;
-            }
-            folder.resize(wcslen(folder.c_str()));
-        }
-        else
-        {
-            std::wstring module(MAX_PATH, L'\0');
-            for (;;)
-            {
-                const DWORD written = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
-                if (written == 0)
-                {
-                    return false;
-                }
-                if (written < module.size())
-                {
-                    module.resize(written);
-                    break;
-                }
-                module.resize(module.size() * 2);
-            }
-            const auto slash = module.find_last_of(L"\\/");
-            if (slash == std::wstring::npos)
-            {
-                return false;
-            }
-            folder = module.substr(0, slash);
-        }
+    // Set by XamlAllowMarkupUpdates, which the app's generated startup code calls when the app is built with
+    // EnableXamlMarkupUpdates=true. It is never cleared.
+    std::atomic<bool> s_allowedByApp{ false };
+}
 
-        const DWORD attributes = GetFileAttributesW(XamlMarkupUpdate::PermissionFilePath(folder).c_str());
-        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
-    }
+void XamlMarkupUpdate::AllowForApp()
+{
+    s_allowedByApp.store(true);
 }
 
 bool XamlMarkupUpdate::IsEnabledForApp()
 {
-    static const bool enabled = HasPermissionFile();
-    return enabled;
+    return s_allowedByApp.load();
 }
 
 _Check_return_ HRESULT XamlMarkupUpdate::SetComponentXbf(

@@ -9,7 +9,7 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
     namespace XamlDiagnostics {
 
         // IXamlMarkupUpdateService (XamlOM.WinUI.idl): a diagnostics tool gives the running app new compiled markup.
-        // Each test runs in its own process, because the runtime keeps the new markup and the permission check for
+        // Each test runs in its own process, because the runtime keeps the new markup and the app's permission for
         // the life of the process.
         class MarkupUpdateTests : public BaseTestClass<MarkupUpdateTests>
         {
@@ -38,8 +38,8 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
                 TEST_METHOD_PROPERTY(L"Description", L"Markup that does not load leaves the component and its Resources as they were. Valid markup then loads onto the same instance, and its Resources contain only the new keys.")
             END_TEST_METHOD()
 
-            BEGIN_TEST_METHOD(RefusedWithoutPermissionFile)
-                TEST_METHOD_PROPERTY(L"Description", L"Without Microsoft.UI.Xaml.MarkupUpdates.enabled, every method returns E_XAMLMARKUPUPDATE_NOTENABLED and the component keeps its markup.")
+            BEGIN_TEST_METHOD(RefusedUntilTheAppAllows)
+                TEST_METHOD_PROPERTY(L"Description", L"Until the app calls XamlAllowMarkupUpdates, every method returns E_XAMLMARKUPUPDATE_NOTENABLED and the component keeps its markup. After the call, SetComponentXbf succeeds.")
             END_TEST_METHOD()
         };
     }

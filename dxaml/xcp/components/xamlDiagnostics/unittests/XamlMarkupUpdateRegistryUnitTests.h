@@ -35,9 +35,6 @@ namespace Windows { namespace UI { namespace Xaml { namespace Tests { namespace 
             TEST_METHOD_PROPERTY(L"Description", L"Subscribers are called until unsubscribed, and may unsubscribe from their own callback.")
         END_TEST_METHOD()
 
-        BEGIN_TEST_METHOD(PermissionFilePath)
-        END_TEST_METHOD()
-
         BEGIN_TEST_METHOD(SubscriberAddedDuringRemovalIsSeen)
             TEST_METHOD_PROPERTY(L"Description", L"A subscriber added on one thread while another thread removes its own is never hidden by the fast 'has subscribers' check.")
         END_TEST_METHOD()
