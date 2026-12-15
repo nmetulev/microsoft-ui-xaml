@@ -386,7 +386,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 
 <#+     private void Output_BindingsClasses()#>
 <#+     {#>
-<#+         foreach (BindUniverse bindUniverse in Model.CodeInfo.BindUniverses)#>
+<#+         foreach (BindUniverse bindUniverse in BindingsClassOrder)#>
 <#+         {#>
 
         <#=GeneratedCodeAttribute#>
@@ -480,7 +480,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 <#+                 {#>
 <#+                     foreach (BindAssignment ba in bindElement.BindAssignments)#>
 <#+                     {#>
-            private static bool <#=ba.DisableFlagName#> = false;
+            private static bool <#=ba.DisableFlagName#><#=StaticFalseInitializer#>;
 <#+                     }#>
 <#+                 }#>
 <#+             }#>
@@ -914,7 +914,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
             {
 <#+             if (bindUniverse.NeedsBindingsTracking)#>
 <#+             {#>
-                this.bindingsTracking.ReleaseAllListeners();
+                this.bindingsTracking<#=UpdatableNullConditional#>.ReleaseAllListeners();
                 this.initialized = false;
 <#+             }#>
             }
@@ -1044,12 +1044,12 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 
             public void Activated(object obj, <#=Globalize(KnownNamespaces.Xaml)#>.WindowActivatedEventArgs data)
             {
-                this.Initialize();
+<#=ReplacedBindingsGuard#>                this.Initialize();
             }
 
             public void Loading(<#=Globalize(KnownTypes.FrameworkElement)#> src, object data)
             {
-                this.Initialize();
+<#=ReplacedBindingsGuard#>                this.Initialize();
             }
 <#+             }#>
 <#+             if (bindUniverse.DistinctConvertersUsed.Count() > 0) #>

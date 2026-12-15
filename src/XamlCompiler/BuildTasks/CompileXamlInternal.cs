@@ -183,6 +183,11 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         public string EnabledXamlOptionalChanges { get; set; } = string.Empty;
         public string DisabledXamlOptionalChanges { get; set; } = string.Empty;
 
+        // Generate C# that a .NET metadata update (Edit and Continue) can change after the compiler service compiles a
+        // page again. Off unless a tool asks for it.
+        public bool EnableXamlUpdatableCodegen { get; set; }
+        internal bool IsUpdatableCodegen => EnableXamlUpdatableCodegen && Language?.Name == ProgrammingLanguage.CSharp;
+
         // Set by the compiler service (XamlCompilerService): the XAML files to compile, as full paths. The other pages
         // count as up to date, whatever their timestamps.
         internal ISet<string> ServiceFiles { get; set; }
@@ -195,6 +200,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         // Compiler service, pass 2: the project's assembly as an image (for example a metadata-only emit of C# that
         // hasn't been built yet); null reads LocalAssembly.
         internal byte[] ServiceLocalAssemblyImage { get; set; }
+
+        // Compiler service with EnableXamlUpdatableCodegen: connection IDs and the XamlTypeInfo order carried over from the
+        // build and earlier compiles.
+        internal XamlCompileHistory ServiceHistory { get; set; }
 
         // The project's assembly in the compiler service's type universe, replaced on every compile.
         private static Assembly s_serviceLocalAssembly;
@@ -352,6 +361,11 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             SdkXamlPages = GetFileItems(i.SdkXamlPages);
             EnabledXamlOptionalChanges = i.EnabledXamlOptionalChanges;
             DisabledXamlOptionalChanges = i.DisabledXamlOptionalChanges;
+            EnableXamlUpdatableCodegen = i.EnableXamlUpdatableCodegen;
+            if (IsUpdatableCodegen)
+            {
+                Language = Language.WithPass1Extension(".i.g.cs");
+            }
         }
 
         private IList<IFileItem> GetFileItems(List<MSBuildItem> list)
@@ -891,12 +905,15 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             {
                 SourceFileManager.MarkApplicationFilesDirty();
             }
-
+            // A build whose generated code doesn't match EnableXamlUpdatableCodegen (it was just turned on or off, or the
+            // history is missing) regenerates every page.
+            bool didUpdatableCodegenChange = !IsServiceCompile && !IsDesignTimeBuild &&
+                XamlCompileHistory.DoesCodegenDiffer(OutputFolderFullpath, IsUpdatableCodegen);
 
             // During Pass 2, we can skip most type info collection if type info reflection is enabled since we don't need our type tables.
             bool skipPass2TypeInfo = EnableTypeInfoReflection;
 
-            if (!IsServiceCompile && (xamlTypeInfoNeeded == false) && (didAssembliesChange == false) && (didFeatureCtrlFlagsChange == false) && (didXamlOptionalChangesChange == false))
+            if (!IsServiceCompile && (xamlTypeInfoNeeded == false) && (didAssembliesChange == false) && (didFeatureCtrlFlagsChange == false) && (didXamlOptionalChangesChange == false) && !didUpdatableCodegenChange)
             {
                 bool haveGeneratedPass2CodeFiles = ShortcutBackupRestoreGeneratedPass2Files_WhenNothingExternalHasChanged();
                 bool xamlFilesChanged = DidXAMLFilesChange();
@@ -960,7 +977,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                     // the file itself is different. Some of the feature ctrl flags will cause different code to be generated
                     // on a per page basis (i.e. EnableXBindDiagnostics), while others will only affect app.xaml (i.e. EnableWin32CodeGen).
                     // But we'll be conservative and just assume that all files need to regenerate if the flags have changed
-                    bool forceRegenerate = didAssembliesChange || didFeatureCtrlFlagsChange;
+                    bool forceRegenerate = didAssembliesChange || didFeatureCtrlFlagsChange || didUpdatableCodegenChange;
                     if (IsPass1 && !tif.OutOfDate() && !forceRegenerate)
                     {
                         // If the file is up to date then report the existing "on disk" generated
@@ -1122,6 +1139,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                         {
                             return false;
                         }
+                    }
+                    if (!IsPass1 && !IsServiceCompile && !IsDesignTimeBuild)
+                    {
+                        UpdateCompileHistory();
                     }
                 }
                 catch (TypeLoadException)
@@ -1706,9 +1727,40 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         }
         #endregion
 
+        // EnableXamlUpdatableCodegen: what a build records for the compiler service (see XamlCompileHistory). A build
+        // without it leaves that alone (a running app may depend on it) and only notes that the code is no longer updatable
+        // codegen.
+        private void UpdateCompileHistory()
+        {
+            if (!IsUpdatableCodegen)
+            {
+                XamlCompileHistory.SetCodegen(OutputFolderFullpath, false);
+                return;
+            }
+            string folder = XamlCompileHistory.FolderOf(OutputFolderFullpath);
+            Directory.CreateDirectory(folder);
+            foreach (XamlClassCodeInfo classCodeInfo in _classCodeInfos.Values.Where(c => c.ConnectionIdKeys != null))
+            {
+                XamlCompileHistory.WriteConnectionIds(folder, classCodeInfo.ClassName.FullName, classCodeInfo.ConnectionIdKeys.Ids);
+            }
+            if (!ShouldSuppressTypeInfoCodeGen())
+            {
+                XamlCompileHistory.WriteTypeOrder(folder, TypeOrder());
+                XamlCompileHistory.WriteMemberOrder(folder, MemberOrder());
+                XamlCompileHistory.WriteKnownTypeInfo(folder, CollectedTypeInfo());
+            }
+            XamlCompileHistory.WriteBaseline(folder);
+            XamlCompileHistory.SetCodegen(OutputFolderFullpath, true);
+        }
+
         private List<string> TypeOrder()
         {
             return _typeInfoCollector.SchemaInfo.TypeTableFromAllAssemblies.Select(t => t.StandardName).ToList();
+        }
+
+        private List<string> MemberOrder()
+        {
+            return _typeInfoCollector.SchemaInfo.UserMemberInfo.Select(XamlSchemaCodeInfo.MemberKey).ToList();
         }
 
         // Compiler service: where the outputs of the given XAML files start (folder and file name, up to the extension).
@@ -1745,7 +1797,26 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             }
             else
             {
+                bool keepsTypeOrder = IsUpdatableCodegen && IsServiceCompile && !IsPass1;
+                if (keepsTypeOrder)
+                {
+                    string lost = _typeInfoCollector.SchemaInfo.KeepEntries(ServiceHistory.TypeOrder, ServiceHistory.MemberOrder,
+                        _schemaContext.TypeResolver.GetTypeByFullName, _schemaContext.GetXamlType);
+                    if (lost != null)
+                    {
+                        LogError("XamlCompiler", ErrorCode.WMC1015, null, ProjectPath, 0, 0, 0, 0,
+                            $"The running app uses '{lost}', which this change renamed or removed. Restart the app to apply this change.");
+                        return false;
+                    }
+                    _typeInfoCollector.SchemaInfo.KeepTypeOrder(ServiceHistory.TypeOrder);
+                    _typeInfoCollector.SchemaInfo.KeepMemberOrder(ServiceHistory.MemberOrder);
+                }
                 codeFiles = _codeGenerator.GenerateTypeInfo(_typeInfoCollector.AppXamlInfo);
+                if (keepsTypeOrder)
+                {
+                    ServiceHistory.TypeOrder = TypeOrder();
+                    ServiceHistory.MemberOrder = MemberOrder();
+                }
             }
             PerformanceUtility.FireCodeMarker(CodeMarkerEvent.perfXC_GenerateTypeInfoEnd);
 
@@ -2092,6 +2163,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             projectInfo.RootNamespace = RootNamespace;
             projectInfo.IsLibrary = IsOutputTypeLibrary || IsOutputTypeWinMd;
             projectInfo.ShouldGenerateDisableXBind = this.EnableXBindDiagnostics;
+            projectInfo.IsUpdatableCodegen = this.IsUpdatableCodegen;
             projectInfo.EnableTypeInfoReflection = EnableTypeInfoReflection;
             projectInfo.EnableDefaultValidationContextGeneration = EnableDefaultValidationContextGeneration;
 
@@ -2240,6 +2312,12 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                         !String.IsNullOrWhiteSpace(tif.XamlComponentResourceLocation))
                     {
                         classCodeInfo.XamlComponentResourceLocation = GetComponentResourceLocation(tif.XamlComponentResourceLocation);
+                    }
+                    if (IsUpdatableCodegen && !IsPass1)
+                    {
+                        classCodeInfo.ConnectionIdKeys = IsServiceCompile
+                            ? new ConnectionIdKeys(ServiceHistory.ConnectionIds(classFullName), keepRecordedIds: true)
+                            : new ConnectionIdKeys(new Dictionary<string, int>(StringComparer.Ordinal), keepRecordedIds: false);
                     }
                     _classCodeInfos.Add(classFullName, classCodeInfo);
                 }

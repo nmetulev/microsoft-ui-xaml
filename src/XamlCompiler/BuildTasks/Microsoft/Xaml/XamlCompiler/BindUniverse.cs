@@ -232,12 +232,18 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             return step;
         }
 
+        // EnableXamlUpdatableCodegen: the ID that names the generated classes, when it isn't RootElement's. A DataTemplate's
+        // scope is rooted at the template's first element, which an edit can wrap or replace; the template keeps its ID.
+        internal int? NameConnectionId { get; set; }
+
+        internal int ClassConnectionId => NameConnectionId ?? RootElement.ConnectionId;
+
         public string BindingsClassName
         {
             get
             {
                 Debug.Assert(!string.IsNullOrEmpty(parentClassShortName), "BindingsClassName should never be called before Parse");
-                return string.Format("{0}_obj{1}_Bindings", parentClassShortName, RootElement.ConnectionId);
+                return string.Format("{0}_obj{1}_Bindings", parentClassShortName, ClassConnectionId);
             }
         }
 
@@ -246,7 +252,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             get
             {
                 Debug.Assert(!string.IsNullOrEmpty(parentClassShortName), "BindingsTrackingClassName should never be called before Parse");
-                return string.Format("{0}_obj{1}_BindingsTracking", parentClassShortName, RootElement.ConnectionId);
+                return string.Format("{0}_obj{1}_BindingsTracking", parentClassShortName, ClassConnectionId);
             }
         }
 

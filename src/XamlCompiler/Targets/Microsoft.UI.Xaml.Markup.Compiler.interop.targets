@@ -80,6 +80,12 @@ Licensed under the MIT License. See LICENSE in the project root for license info
         <EnabledXamlOptionalChanges Condition="'$(EnabledXamlOptionalChanges)' == ''"></EnabledXamlOptionalChanges>
         <DisabledXamlOptionalChanges Condition="'$(DisabledXamlOptionalChanges)' == ''"></DisabledXamlOptionalChanges>
 
+        <!-- C# only, opt-in: generate page code that .NET metadata updates (Edit and Continue) can apply after a page is
+             compiled again by XamlCompiler.exe in serve mode. Off by default and not tied to the configuration: a tool that
+             uses serve mode sets it on its own builds. When it is off, the generated code doesn't change. See
+             docs\design-notes\xamlcompiler-serve-mode.md. -->
+        <EnableXamlUpdatableCodegen Condition="'$(EnableXamlUpdatableCodegen)' == ''">false</EnableXamlUpdatableCodegen>
+
         <!-- Determine whether we are building for Win32 or UWP, while respecting any overrides.
              Win32 apps get an STA entry point. UWP apps keep an MTA entry point for CoreApplication. -->
 
@@ -431,7 +437,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 GenXbfPath="$(GenXbfPath)"
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" >
+                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
 
                 <Output Condition="'$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
 
@@ -484,7 +491,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
             GenXbfPath="$(GenXbfPath)"
             PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
             EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-            DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" />
+            DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 
@@ -561,7 +569,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 GenXbfPath="$(GenXbfPath)"
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" >
+                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
 
                 <Output Condition=" '$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
 
@@ -614,7 +623,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 GenXbfPath="$(GenXbfPath)"
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" />
+                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 
@@ -739,7 +749,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
                 GenXbfPath="$(GenXbfPath)"
                 PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
                 EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" >
+                DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+                EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" >
 
                 <Output Condition=" '$(ManagedAssembly)'!='false' " ItemName="Compile"   TaskParameter="GeneratedCodeFiles" />
                 <Output Condition=" '$(ManagedAssembly)'=='false' " ItemName="XamlGFiles" TaskParameter="GeneratedCodeFiles" />
@@ -803,7 +814,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
             GenXbfPath="$(GenXbfPath)"
             PrecompiledHeaderFile="$(PrecompiledHeaderFile)"
             EnabledXamlOptionalChanges="$(EnabledXamlOptionalChanges)"
-            DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)" />
+            DisabledXamlOptionalChanges="$(DisabledXamlOptionalChanges)"
+            EnableXamlUpdatableCodegen="$(EnableXamlUpdatableCodegen)" />
 
         <Exec Condition="'$(UseXamlCompilerExecutable)' == 'true'" IgnoreExitCode="true" Command='"$(XamlCompilerExePath)" "$(XamlCompilerExeInputJson)" "$(XamlCompilerExeOutputJson)"' />
 
