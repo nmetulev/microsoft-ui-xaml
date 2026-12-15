@@ -36,6 +36,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.CodeGen
             get { return $"[global::System.CodeDom.Compiler.GeneratedCodeAttribute(\"{KnownStrings.XAMLBuildTaskAsmName}\",\" {XamlCompilerVersion}\")]"; }
         }
 
+        // EnableXamlUpdatableCodegen: generate code that a .NET metadata update can change (see CSharpUpdatableCodegen.cs).
+        public bool IsUpdatableCodegen => ProjectInfo != null && ProjectInfo.IsUpdatableCodegen;
+
         public string DebuggerNonUserCodeAttribute
         {
             get { return "[global::System.Diagnostics.DebuggerNonUserCodeAttribute()]"; }

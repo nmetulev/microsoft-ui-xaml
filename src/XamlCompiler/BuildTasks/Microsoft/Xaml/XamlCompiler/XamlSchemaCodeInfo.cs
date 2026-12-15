@@ -133,6 +133,96 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             get { return _userMemberInfo; }
         }
 
+        // EnableXamlUpdatableCodegen, compiler service: the types in previousOrder keep that order, and new types follow in
+        // the order they were found, so adding a type while the app runs doesn't renumber the others in XamlTypeInfo.
+        internal void KeepTypeOrder(IList<string> previousOrder)
+        {
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = previousOrder.Count - 1; i >= 0; i--)
+            {
+                rank[previousOrder[i]] = i;
+            }
+            List<InternalTypeEntry> ordered = _typeTable
+                .Select((type, found) => (type, found))
+                .OrderBy(t => rank.TryGetValue(t.type.StandardName, out int r) ? r : previousOrder.Count + t.found)
+                .Select(t => t.type)
+                .ToList();
+            _typeTable.Clear();
+            _typeTable.AddRange(ordered);
+            for (int i = 0; i < _typeTable.Count; i++)
+            {
+                _typeTable[i].MoveTo(i);
+            }
+        }
+
+        // The same for members (see MemberKey): a member's accessors in XamlTypeInfo are numbered by its place in this
+        // list. The order depends on which pages a compile generated code for, so a build that regenerated one page and a
+        // compile of every page number the same members differently.
+        internal void KeepMemberOrder(IList<string> previousOrder)
+        {
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = previousOrder.Count - 1; i >= 0; i--)
+            {
+                rank[previousOrder[i]] = i;
+            }
+            List<InternalXamlUserMemberInfo> ordered = _userMemberInfo
+                .Select((member, found) => (member, found))
+                .OrderBy(m => rank.TryGetValue(MemberKey(m.member), out int r) ? r : previousOrder.Count + m.found)
+                .Select(m => m.member)
+                .ToList();
+            _userMemberInfo.Clear();
+            _userMemberInfo.AddRange(ordered);
+
+            // Each type lists its members in the order they were added to this list.
+            foreach (InternalTypeEntry type in _typeTable.Where(t => t.UserTypeInfo != null && t.UserTypeInfo.Members.Count > 1))
+            {
+                List<InternalXamlUserMemberInfo> members = type.UserTypeInfo.Members.OrderBy(m => _userMemberInfo.IndexOf(m)).ToList();
+                type.UserTypeInfo.Members.Clear();
+                type.UserTypeInfo.Members.AddRange(members);
+            }
+        }
+
+        // EnableXamlUpdatableCodegen, compiler service: the app keeps the types and members it looked up, and a .NET metadata
+        // update can't remove them, so ones this compile no longer collected are added back before KeepTypeOrder and KeepMemberOrder;
+        // otherwise the others would be renumbered under the app. typeByName finds a type by its full name, or returns null
+        // (a generic type comes back with the type that uses it). Returns the first one that isn't back, or null.
+        internal string KeepEntries(IList<string> typeOrder, IList<string> memberOrder, Func<string, Type> typeByName, Func<Type, XamlType> xamlTypeOf)
+        {
+            Func<string, Type> find = name => _typeTable.FirstOrDefault(t => t.StandardName == name)?.UnderlyingType ??
+                new[] { name, "System." + name }.Select(typeByName).FirstOrDefault(t => t != null && GetFullGenericNestedName(t, ProgrammingLanguage.IdlWinRT, false) == name);
+            HashSet<string> types = TypeNames();
+            foreach (Type type in typeOrder.Where(n => !types.Contains(n)).Select(find).Where(t => t != null).ToList())
+            {
+                AddType(xamlTypeOf(type));
+            }
+            HashSet<string> members = MemberKeys();
+            foreach (string key in memberOrder.Where(k => !members.Contains(k)).ToList())
+            {
+                int dot = key.LastIndexOf('.');
+                Type type = find(key.Substring(0, dot));
+                XamlType xamlType = type == null ? null : xamlTypeOf(type);
+                string name = key.Substring(dot + 1);
+                // GetMember skips read-only properties; XamlTypeInfo has them too.
+                XamlMember member = xamlType?.GetAllMembers().FirstOrDefault(m => m.Name == name) ?? xamlType?.GetAttachableMember(name);
+                if (member != null)
+                {
+                    AddMember(AddType(xamlType), member);
+                }
+            }
+            types = TypeNames();
+            members = MemberKeys();
+            return typeOrder.FirstOrDefault(n => !types.Contains(n)) ?? memberOrder.FirstOrDefault(k => !members.Contains(k));
+        }
+
+        private HashSet<string> TypeNames() => new HashSet<string>(_typeTable.Select(t => t.StandardName), StringComparer.Ordinal);
+
+        private HashSet<string> MemberKeys() => new HashSet<string>(_userMemberInfo.Select(MemberKey), StringComparer.Ordinal);
+
+        internal static string MemberKey(InternalXamlUserMemberInfo member)
+        {
+            return member.DeclaringType.StandardName + "." + member.Name;
+        }
+
         public bool TryFindType(string systemName, out InternalTypeEntry type)
         {
             foreach (InternalTypeEntry ixType in _typeTable)
