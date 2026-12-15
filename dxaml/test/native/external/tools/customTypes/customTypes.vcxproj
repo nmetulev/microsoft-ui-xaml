@@ -133,6 +133,8 @@
     <Page Include="PageWithDeferredStyleSetter.xaml" />
     <Page Include="CustomUserControl.xaml" />
     <Page Include="XamlCompilerPage.xaml" />
+    <Page Include="MarkupUpdatePage.xaml" />
+    <Page Include="MarkupUpdatePageNew.xaml" />
   </ItemGroup>
   <PropertyGroup>
     <TargetDestination>$(TestBinplaceResourcesDestinationPath)\native\tools</TargetDestination>

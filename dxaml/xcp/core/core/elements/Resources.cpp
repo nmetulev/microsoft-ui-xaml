@@ -59,6 +59,7 @@ CResourceDictionary::CResourceDictionary(_In_ CCoreServices* pCore)
     , m_isHighContrast(false)
     , m_useAppResourcesForThemeRef(false)
     , m_isGlobal(false)
+    , m_filledByComponentMarkup(false)
 #if DBG
     , m_processingBulkUndeferral(false)
 #endif

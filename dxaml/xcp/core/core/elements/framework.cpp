@@ -19,9 +19,16 @@
 #include "RootScale.h"
 #include "XamlTelemetry.h"
 #include <OptionalChangeState.h>
+#include <XamlMarkupUpdate.h>
 
 using namespace Theming;
 using namespace DirectUI;
+
+namespace
+{
+    // Set while InvalidateImplicitStyles looks every implicit style in a subtree up again (only after a markup update).
+    thread_local bool t_reevaluatingAllImplicitStyles = false;
+}
 
 CFrameworkElement::CFrameworkElement(_In_ CCoreServices *pCore)
     : CUIElement(pCore)
@@ -685,7 +692,7 @@ CFrameworkElement::UpdateImplicitStyle(
             auto runtimeEnabledFeatureDetector = RuntimeFeatureBehavior::GetRuntimeEnabledFeatureDetector();
 
             // XamlDiagnostics signals it modified the implicit style by passing in the same style as pOldStyle and pNewStyle.
-            const bool xamlDiagRefresh = bForceUpdate && (pOldStyle == pNewStyle) && runtimeEnabledFeatureDetector->IsFeatureEnabled(RuntimeFeatureBehavior::RuntimeEnabledFeature::XamlDiagnostics);
+            const bool xamlDiagRefresh = bForceUpdate && (pOldStyle == pNewStyle) && !t_reevaluatingAllImplicitStyles && runtimeEnabledFeatureDetector->IsFeatureEnabled(RuntimeFeatureBehavior::RuntimeEnabledFeature::XamlDiagnostics);
             if (!xamlDiagRefresh || pNewStyle)
             {
                 // pNewStyle may not be applicable to this item, but one of the children, so re-ensure this implicit style if the one
@@ -743,6 +750,13 @@ CFrameworkElement::InvalidateImplicitStyles(
         }
         else
         {
+            // Markup updates: this pass looks up every implicit style again. But XamlDiagnostics uses the same
+            // arguments to remove implicit styles (see UpdateImplicitStyle). After a markup update, mark this pass,
+            // so that a dictionary replaced while a tool is attached does not remove the implicit styles of the
+            // whole subtree.
+            const bool wasReevaluating = t_reevaluatingAllImplicitStyles;
+            t_reevaluatingAllImplicitStyles = XamlMarkupUpdate::IsActive();
+            auto restore = wil::scope_exit([wasReevaluating]() { t_reevaluatingAllImplicitStyles = wasReevaluating; });
             IFC_RETURN(pElement->UpdateImplicitStyle(NULL, NULL, /*bForceUpdate*/TRUE));
         }
     }

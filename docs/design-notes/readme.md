@@ -18,6 +18,7 @@ This is a collection of documentations which provide a high level design oriente
 * [Read-Only Text Controls Architecture](./text-controls.md) - This document describes the architecture of XAML’s read-only text controls, and supporting functionality in the XAML platform to make them fully functional in a XAML application.
 * [Custom titlebar](./customtitlebar.md) - Explains the inner working of custom titlebar feature in Desktop WinUI 3 apps, including glass window concept
 * [Unconstrained Popups](./unconstrained-popup.md) - A spec about a new(er) option for ContentDialogPlacement: UnconstrainedPopup
+* [Markup updates](./xaml-markup-updates.md) - An optional diagnostics interface that loads new compiled markup into a running app
 
 ### Coding resources
 

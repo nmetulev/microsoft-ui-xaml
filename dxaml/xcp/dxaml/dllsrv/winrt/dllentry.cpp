@@ -18,6 +18,7 @@
 #include <XamlTraceLogging.h>
 #include "XamlTelemetry.h"
 #include "LoadLibraryAbs.h"
+#include <XamlMarkupUpdate.h>
 
 #include <WinUIrc.ver>           //  To define VER_FILEVERSION_STR
 
@@ -378,4 +379,11 @@ extern "C" void WINAPI XamlCheckProcessRequirements()
         TraceLoggingLevel(WINEVENT_LEVEL_VERBOSE));
 
     return;
+}
+
+extern "C" void WINAPI XamlAllowMarkupUpdates()
+{
+    // The app allows a diagnostics tool to give it new compiled markup (IXamlMarkupUpdateService in XamlOM.WinUI.idl).
+    // An app built with EnableXamlMarkupUpdates=true calls this from its generated App.InitializeComponent.
+    XamlMarkupUpdate::AllowForApp();
 }

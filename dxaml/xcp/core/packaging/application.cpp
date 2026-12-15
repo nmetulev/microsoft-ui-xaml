@@ -12,6 +12,58 @@
 #include <DependencyLocator.h>
 #include <DesignMode.h>
 #include "XamlTelemetry.h"
+#include <DOPointerCast.h>
+#include <XamlMarkupUpdate.h>
+
+namespace
+{
+    // The Resources dictionary that a component's markup filled. Returns null if the component has none. Never
+    // creates one.
+    CResourceDictionary* GetComponentResourcesNoRef(_In_ CDependencyObject* component)
+    {
+        if (auto element = do_pointer_cast<CFrameworkElement>(component))
+        {
+            return element->GetResourcesNoCreateNoRef();
+        }
+        if (auto application = do_pointer_cast<CApplication>(component))
+        {
+            return application->m_pResources;
+        }
+        return nullptr;
+    }
+
+    KnownPropertyIndex GetComponentResourcesProperty(_In_ CDependencyObject* component)
+    {
+        return do_pointer_cast<CApplication>(component)
+            ? KnownPropertyIndex::Application_Resources
+            : KnownPropertyIndex::FrameworkElement_Resources;
+    }
+
+    // Markup updates: when markup is loaded again onto a component that exists, its Resources start empty, as for a
+    // new instance. The parser adds to an existing dictionary, so the resources of the previous markup would stay or
+    // collide. The component gets a new dictionary, and *previous gets the old one, which the caller puts back if
+    // the load fails. A component that is itself a ResourceDictionary is not changed: the tool creates a new instance.
+    _Check_return_ HRESULT ReplaceComponentResources(
+        _In_ CCoreServices* core,
+        _In_ CDependencyObject* component,
+        _Out_ xref_ptr<CResourceDictionary>* previous)
+    {
+        previous->reset();
+        CResourceDictionary* dictionary = GetComponentResourcesNoRef(component);
+        if (!dictionary || !dictionary->IsFilledByComponentMarkup())
+        {
+            return S_OK;
+        }
+
+        xref_ptr<CDependencyObject> fresh;
+        CREATEPARAMETERS cp(core);
+        IFC_RETURN(CResourceDictionary::Create(fresh.ReleaseAndGetAddressOf(), &cp));
+        xref_ptr<CResourceDictionary> old(dictionary);
+        IFC_RETURN(component->SetValueByKnownIndex(GetComponentResourcesProperty(component), fresh.get()));
+        *previous = std::move(old);
+        return S_OK;
+    }
+}
 
 //------------------------------------------------------------------------
 //
@@ -449,7 +501,25 @@ _Check_return_ HRESULT CApplication::LoadComponent(
         TraceLoggingWideString(strCanonicalUri.GetBuffer(), "Uri"),
         TraceLoggingLevel(WINEVENT_LEVEL_VERBOSE));
 
+    xref_ptr<CResourceDictionary> previousDictionary;
+    if (XamlMarkupUpdate::IsActive())
+    {
+        IFC_RETURN(ReplaceComponentResources(pCore, pComponent, &previousDictionary));
+    }
+    auto restoreDictionary = wil::scope_exit([&]()
+    {
+        if (previousDictionary)
+        {
+            IGNOREHR(pComponent->SetValueByKnownIndex(GetComponentResourcesProperty(pComponent), previousDictionary.get()));
+        }
+    });
+
     IFC_RETURN(pCore->ParseXamlWithExistingFrameworkRoot(buffer, pComponent, xstring_ptr(), strPhysicalResourceUri, expandTemplatesDuringParse, obj.ReleaseAndGetAddressOf()));
+    restoreDictionary.release();
+    if (CResourceDictionary* dictionary = GetComponentResourcesNoRef(pComponent))
+    {
+        dictionary->MarkFilledByComponentMarkup();
+    }
     parsingGuard.release();
     TraceApplicationLoadComponentEnd();
 
