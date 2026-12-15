@@ -1,10 +1,13 @@
-# XAML compiler: serve mode
+# XAML compiler: serve mode and updatable code generation
 
 A tool that updates a running app after its markup changes can run the real XAML compiler on every change, so the app
-gets exactly what a build would produce. `XamlCompiler.exe --serve` makes that practical: it keeps the compiler loaded
-and compiles only the pages that changed.
+gets exactly what a build would produce. Two pieces make that practical:
 
-Builds don't change.
+1. **Serve mode**: `XamlCompiler.exe --serve` keeps the compiler loaded and compiles only the pages that changed.
+2. **Updatable code generation** (opt-in, C#): the generated code is shaped so that a .NET metadata update (Edit and
+   Continue) can apply each new compile to the running app.
+
+Builds that don't ask for either are unchanged.
 
 ## Serve mode
 
@@ -60,3 +63,57 @@ A host that never sends either still gets correct compiles, as long as the app t
 The service never writes the build's files. It reads assemblies into memory instead of keeping them open, and it writes
 its output to a new folder under `%TEMP%\XamlCompilerService`, which it deletes when it exits. A service that was
 killed leaves its folder behind; the next service deletes it. So a build can run while the service is running.
+
+## Updatable code generation
+
+`EnableXamlUpdatableCodegen=true` (an MSBuild property, off by default and not tied to a configuration) turns it on for
+C# projects. A tool that uses serve mode sets it on its own builds. The service uses whatever the build's `input.json`
+says. When the property is off, the generated code is byte-identical to the code generated without this feature
+(`UpdatableCodegen_OffMatchesMasters` checks this against masters from the compiler before the change).
+
+| Change | Why |
+|---|---|
+| The pass 1 file is `<Page>.i.g.cs` instead of `<Page>.g.i.cs`. | .NET metadata updates ignore files named `*.g.i.cs` (they are treated as WPF design-time files), and `x:Name` fields are declared there. |
+| Connection IDs stay with their elements. | Generated fields and Bindings classes are named after connection IDs, and a metadata update can't change the type of a field. A build numbers elements in document order as before, and records a key for each element. The service gives a known element its recorded ID, and a new element the next unused ID. |
+| Static fields have no `= false` initializers. | A static initializer adds a static constructor, and Roslyn fails to update the static constructor of a class that an earlier update added. |
+| `InitializeComponent` can run again. | A tool can reset `_contentLoaded` and call it again on a live object. The previous compiled bindings stop (`StopTracking`) and the new ones start (`Update`), because a loaded element doesn't raise `Loading` again. Replaced Bindings objects ignore later `Loading` and `Activated` events. |
+| `XamlTypeInfo` has a `MetadataUpdateHandler`. | After an update, .NET calls `XamlTypeInfoProvider.ClearCache`. The provider then forgets what it looked up, so it finds the types and members that an update added. |
+| The service keeps the `XamlTypeInfo` order. | New types and members go at the end, so adding one doesn't renumber the others. Types and members that the app has but the pages no longer use are kept, so the accessors that WinUI already looked up keep their numbers. The order depends on which pages a build regenerated, so it can't be computed again by compiling every page. |
+
+### The compile history
+
+A build with the property writes `obj\...\XamlCompileHistory\`:
+
+- `build.txt`: a new ID for every build.
+- `<hash>.ids`: one file per page, with the connection ID keys.
+- `typeinfo.txt` and `members.txt`: the type and member order of `XamlTypeInfo`.
+
+These are lists of names and numbers; the history has no copies of generated code. A build only writes these files and
+never reads them, so its output doesn't depend on earlier builds. Turning the property on or off regenerates every page.
+The build notes which kind of code is in `obj` in `XamlUpdatableCodegen.txt`, next to the folder. A build without the
+property leaves `XamlCompileHistory\` alone, because an app started from an earlier build may still be running.
+
+The service changes these values in memory. On `Accept`, it writes what changed to `XamlCompileHistory\session\`, tagged
+with the `build.txt` that it continues, with the contents of the app's `XamlTypeInfo` and the pages it added. On
+`Discard`, it goes back to the accepted values. A service started again on the same build (after a crash or a restart)
+carries on from what was accepted. After a new build, the session files are ignored and deleted.
+
+### What a host does
+
+- Start the service after a build of the project with the property, from that build's `input.json`. An editor's
+  design-time build rewrites `input.json` with its own pass 1 inputs, so take a copy when the build finishes. If the
+  service was started from inputs that aren't a build's pass 2, it answers every compile with an error.
+- On a change: pass 1 for the changed pages, compile the C#, pass 2 with the new assembly image, apply the C# update,
+  and give the `.xbf` to WinUI. Then send `Accept`, or `Discard` if the app didn't take the change.
+- After applying an update, call the app's `MetadataUpdateHandler`s (`ClearCache`).
+- Error `WMC1015` means that the change needs the app to restart: the app's `XamlTypeInfo` has a type or member that the
+  change renamed or removed. Nothing is wrong with the service. Keep it running, and restart the app from a new build.
+- After restarting the app from a new build, do nothing: the service notices the build's new `build.txt`.
+
+### Limits
+
+- `XamlTypeInfo` changes need a compile of every page.
+- A metadata update can't remove a field, a type or a method that an earlier update added. When the markup no longer
+  generates such a member, the tool has to keep it in the C# it compiles.
+- `ApiInformation` flags for conditional XAML namespaces still have static initializers.
+- C++/WinRT and VB get none of the code generation changes.

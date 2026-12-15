@@ -19,7 +19,8 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
     //
     // What a compile learns (the pages it added, what the app's XamlTypeInfo contains) is pending until the host accepts
     // or discards it: the host accepts once the running app has the compile's output, and discards it when the app didn't
-    // take it.
+    // take it. With EnableXamlUpdatableCodegen, what the app depends on is also kept in the build's XamlCompileHistory
+    // folder when the host accepts, so a service started again on the same build carries on.
     internal sealed class XamlCompilerService
     {
         private readonly CompilerInputs _inputs;
@@ -29,8 +30,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         private readonly string _buildOutputFolder;
         private readonly string _outputFolder;
         private readonly SavedStateManager _savedState;
+        private readonly XamlCompileHistory _history;
 
-        // The types and members in the app's XamlTypeInfo. Null until a pass 2 has read every page.
+        // Without EnableXamlUpdatableCodegen (no _history): see KnownTypeInfo.
         private HashSet<string> _typeInfo;
         private HashSet<string> _acceptedTypeInfo;
 
@@ -71,6 +73,10 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             _outputFolder = Path.GetFullPath(outputFolder);
             // The build's saved state, kept in memory: the service never writes it.
             _savedState = SavedStateManager.Load(Path.Combine(_projectFolder, buildInputs.SavedStateFile ?? string.Empty));
+            if (buildInputs.EnableXamlUpdatableCodegen && buildInputs.Language == ProgrammingLanguage.CSharp)
+            {
+                _history = new XamlCompileHistory(_buildOutputFolder);
+            }
         }
 
         // Compiles the given XAML files (paths relative to the project, or full) the way the build's pass 1 or pass 2
@@ -95,7 +101,13 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             {
                 return result;
             }
-            SetAddedPages(_addedPages.Concat(files));
+            // A build since the last compile starts again from that build.
+            _history?.Refresh();
+            SetAddedPages((_history?.AddedPages ?? Enumerable.Empty<string>()).Concat(_addedPages).Concat(files));
+            if (_history != null && !_history.AddedPages.SequenceEqual(_addedPages, StringComparer.OrdinalIgnoreCase))
+            {
+                _history.AddedPages = _addedPages.ToList();
+            }
 
             if (pass == 1)
             {
@@ -105,9 +117,9 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
             {
                 // Only a compile of every page generates XamlTypeInfo as a build does: pages add types to it while their
                 // code is generated. The first pass 2 does that, so the service knows what the app's XamlTypeInfo has.
-                bool generateTypeInfo = _typeInfo == null;
+                bool generateTypeInfo = KnownTypeInfo == null;
                 result = Run(isPass1: false, files, localAssemblyImage, generateTypeInfo, out HashSet<string> typeInfo);
-                if (result.Success && !generateTypeInfo && !typeInfo.IsSubsetOf(_typeInfo))
+                if (result.Success && !generateTypeInfo && !typeInfo.IsSubsetOf(KnownTypeInfo))
                 {
                     // The pages use a type or member the app's XamlTypeInfo doesn't have.
                     generateTypeInfo = true;
@@ -115,7 +127,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 }
                 if (result.Success && generateTypeInfo)
                 {
-                    _typeInfo = typeInfo;
+                    KnownTypeInfo = typeInfo;
                 }
             }
             result.ElapsedMs = clock.Elapsed.TotalMilliseconds;
@@ -125,6 +137,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         // The running app has the output of the compiles since the last Accept or Discard.
         public void Accept()
         {
+            _history?.Accept();
             _acceptedTypeInfo = _typeInfo;
             _acceptedPages = _addedPages.ToList();
         }
@@ -132,10 +145,28 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
         // The running app doesn't have the output of the compiles since the last Accept or Discard: forget what they learned.
         public void Discard()
         {
+            _history?.Discard();
             _typeInfo = _acceptedTypeInfo;
             if (_inputsError == null)
             {
-                SetAddedPages(_acceptedPages);
+                SetAddedPages(_history?.AddedPages ?? _acceptedPages);
+            }
+        }
+
+        // The types and members in the app's XamlTypeInfo. Null until a pass 2 has read every page.
+        private HashSet<string> KnownTypeInfo
+        {
+            get { return _history != null ? _history.KnownTypeInfo : _typeInfo; }
+            set
+            {
+                if (_history != null)
+                {
+                    _history.KnownTypeInfo = value;
+                }
+                else
+                {
+                    _typeInfo = value;
+                }
             }
         }
 
@@ -197,6 +228,7 @@ namespace Microsoft.UI.Xaml.Markup.Compiler
                 core.ServiceFiles = generateTypeInfo ? AllXamlFiles() : files;
                 core.ServiceCollectsAllTypeInfo = generateTypeInfo;
                 core.ServiceLocalAssemblyImage = localAssemblyImage;
+                core.ServiceHistory = _history;
                 result.Success = core.DoExecute() && !result.Diagnostics.Any(d => d.Type == MSBuildLogEntry.EntryType.Error);
                 if (result.Success && !isPass1)
                 {
