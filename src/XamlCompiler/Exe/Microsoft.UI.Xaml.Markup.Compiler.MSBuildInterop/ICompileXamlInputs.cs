@@ -112,5 +112,8 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.MSBuildInterop
 
         string EnabledXamlOptionalChanges { get; set; }
         string DisabledXamlOptionalChanges { get; set; }
+
+        // C# code generation that a .NET metadata update can change (EnableXamlUpdatableCodegen).
+        bool EnableXamlUpdatableCodegen { get; set; }
     }
 }
