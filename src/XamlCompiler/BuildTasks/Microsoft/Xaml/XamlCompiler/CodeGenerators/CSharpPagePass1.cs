@@ -122,6 +122,8 @@ this.Write(this.ToStringHelper.ToStringWithCulture(defaultUri));
 this.Write("\");\r\n");
 
          } 
+this.Write(this.ToStringHelper.ToStringWithCulture(HotReloadResolveUri));
+
          string loadType = (ProjectInfo.IsLibrary) ? "Nested" : "Application"; 
          if(!String.IsNullOrEmpty(Model.CodeInfo.XamlComponentResourceLocation)) 
          { 
@@ -158,6 +160,8 @@ this.Write(");\r\n");
 
          } 
 this.Write(this.ToStringHelper.ToStringWithCulture(HotReloadAfterLoadComponent));
+
+this.Write(this.ToStringHelper.ToStringWithCulture(HotReloadComponentLoaded));
 
 this.Write("        }\r\n\r\n        partial void UnloadObject(");
 

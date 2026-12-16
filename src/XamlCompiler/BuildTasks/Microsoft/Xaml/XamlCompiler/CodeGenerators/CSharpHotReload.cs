@@ -16,6 +16,20 @@ namespace Microsoft.UI.Xaml.Markup.Compiler.CodeGen
         public string HotReloadBeforeLoadComponent => !HasHotReloadBindings ? string.Empty :
             "            this.Bindings?.StopTracking();\r\n";
 
+        // A tool gives a component new compiled markup at a new URI: it writes the .xbf to the app folder and sets
+        // AppContext data "Microsoft.UI.Xaml.Markup.ComponentUri:<the component's URI>" to the new URI. The next
+        // instance loads it. No C# update is needed to change the URI.
+        public string HotReloadResolveUri => !IsHotReloadCodegen ? string.Empty :
+            "            if (global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentUri:\" + resourceLocator.OriginalString) is string updatedResourceLocator)\r\n" +
+            "            {\r\n" +
+            "                resourceLocator = new global::System.Uri(updatedResourceLocator);\r\n" +
+            "            }\r\n";
+
+        // The tool learns which objects loaded markup: AppContext data "Microsoft.UI.Xaml.Markup.ComponentLoaded" can
+        // hold an Action<object> that gets each component after it loaded.
+        public string HotReloadComponentLoaded => !IsHotReloadCodegen ? string.Empty :
+            "            (global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentLoaded\") as global::System.Action<object>)?.Invoke(this);\r\n";
+
         public string HotReloadAfterLoadComponent => !HasHotReloadBindings ? string.Empty :
             "            if (((object)this as " + Globalize(KnownTypes.FrameworkElement) + ")?.IsLoaded == true ||\r\n" +
             "                (((object)this as " + Globalize(KnownTypes.Window) + ")?.Content as " + Globalize(KnownTypes.FrameworkElement) + ")?.IsLoaded == true)\r\n" +

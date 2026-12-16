@@ -69,6 +69,33 @@ namespace UnitTests
         }
 
         [TestMethod]
+        public void HotReloadCodegen_InitializeComponentTakesItsUriFromAppContext()
+        {
+            // A tool gives the next instance new markup at a new URI, and hears about each load, without a C# update.
+            const string xaml = @"
+<Page x:Class='LibManagedDll.BindPathParserClass' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    <TextBlock x:Name='title' Text='hello' />
+</Page>";
+            DirectUISchemaContext schema = _testHelper.LoadSchema(SchemaMode.ManagedRuntime | SchemaMode.LoadUserDll);
+            foreach (bool hotReload in new[] { false, true })
+            {
+                string pass1 = Generate(xaml, schema, isPass1: true, hotReload);
+                int lookup = pass1.IndexOf("global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentUri:\" + resourceLocator.OriginalString) is string updatedResourceLocator", StringComparison.Ordinal);
+                int load = pass1.IndexOf(".LoadComponent(this, resourceLocator", StringComparison.Ordinal);
+                int loaded = pass1.IndexOf("global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentLoaded\") as global::System.Action<object>)?.Invoke(this);", StringComparison.Ordinal);
+
+                Assert.IsTrue(load >= 0, pass1);
+                Assert.AreEqual(hotReload, lookup >= 0, pass1);
+                Assert.AreEqual(hotReload, loaded >= 0, pass1);
+                Assert.AreEqual(hotReload, pass1.Contains("resourceLocator = new global::System.Uri(updatedResourceLocator);"), pass1);
+                if (hotReload)
+                {
+                    Assert.IsTrue(lookup < load && load < loaded, pass1);
+                }
+            }
+        }
+
+        [TestMethod]
         public void HotReloadCodegen_RemovedMembersAreKept()
         {
             const string before = @"namespace App
