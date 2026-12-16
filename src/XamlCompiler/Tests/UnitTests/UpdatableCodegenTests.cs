@@ -222,6 +222,44 @@ namespace UnitTests
         }
 
         [TestMethod]
+        public void UpdatableCodegen_InitializeComponentTakesItsUriFromAppContext()
+        {
+            // A tool gives the next instance new markup at a new URI, and hears about each load, without a C# update.
+            const string xaml = @"
+<Page x:Class='LibManagedDll.BindPathParserClass' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    <TextBlock x:Name='title' Text='hello' />
+</Page>";
+            DirectUISchemaContext schema = _testHelper.LoadSchema(SchemaMode.ManagedRuntime | SchemaMode.LoadUserDll);
+            foreach (bool updatable in new[] { false, true })
+            {
+                string pass1 = Generate(xaml, schema, isPass1: true, updatable);
+                int lookup = pass1.IndexOf("global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentUri:\" + resourceLocator.OriginalString) is string updatedResourceLocator", StringComparison.Ordinal);
+                int load = pass1.IndexOf(".LoadComponent(this, resourceLocator", StringComparison.Ordinal);
+                int loaded = pass1.IndexOf("global::System.AppContext.GetData(\"Microsoft.UI.Xaml.Markup.ComponentLoaded\") as global::System.Action<object>)?.Invoke(this);", StringComparison.Ordinal);
+
+                Assert.IsTrue(load >= 0, pass1);
+                Assert.AreEqual(updatable, lookup >= 0, pass1);
+                Assert.AreEqual(updatable, loaded >= 0, pass1);
+                Assert.AreEqual(updatable, pass1.Contains("resourceLocator = new global::System.Uri(updatedResourceLocator);"), pass1);
+                if (updatable)
+                {
+                    Assert.IsTrue(lookup < load && load < loaded, pass1);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void UpdatableCodegen_IsOffInEveryConfiguration()
+        {
+            // The switch is the only way an app gets this code, so no configuration turns it on.
+            foreach (string configuration in new[] { "Debug", "Release" })
+            {
+                Assert.AreEqual("false", EnableWin32CodegenTests.EvaluateProperty("EnableXamlUpdatableCodegen", "Configuration=" + configuration), configuration);
+            }
+            Assert.AreEqual("true", EnableWin32CodegenTests.EvaluateProperty("EnableXamlUpdatableCodegen", "EnableXamlUpdatableCodegen=true"));
+        }
+
+        [TestMethod]
         public void UpdatableCodegen_KeepsTheBuildsXamlTypeInfoMemberOrder()
         {
             // A build that regenerated some pages can order XamlTypeInfo's members differently from a compile of every page;
