@@ -19,14 +19,13 @@
 #include "RootScale.h"
 #include "XamlTelemetry.h"
 #include <OptionalChangeState.h>
-#include <XamlHotReload.h>
 
 using namespace Theming;
 using namespace DirectUI;
 
 namespace
 {
-    // Set while InvalidateImplicitStyles looks every implicit style in a subtree up again (XAML hot reload only).
+    // Set while InvalidateImplicitStyles looks up every implicit style in a subtree again.
     thread_local bool t_reevaluatingAllImplicitStyles = false;
 }
 
@@ -750,12 +749,12 @@ CFrameworkElement::InvalidateImplicitStyles(
         }
         else
         {
-            // XAML hot reload: this pass looks every implicit style up again, but its arguments are the ones
-            // XamlDiagnostics uses to unapply implicit styles (see UpdateImplicitStyle). Once hot reload replaced
-            // markup, say which one this is, so a dictionary replaced while a tool is attached doesn't strip the
-            // implicit styles of the whole subtree.
+            // This pass looks up every implicit style again. XamlDiagnostics uses the same arguments to remove
+            // implicit styles (see UpdateImplicitStyle). Mark this pass, so that a dictionary replaced while a
+            // diagnostics tool is attached does not remove the implicit styles of the whole subtree. Without
+            // XamlDiagnostics the flag changes nothing.
             const bool wasReevaluating = t_reevaluatingAllImplicitStyles;
-            t_reevaluatingAllImplicitStyles = XamlHotReload::IsActive();
+            t_reevaluatingAllImplicitStyles = true;
             auto restore = wil::scope_exit([wasReevaluating]() { t_reevaluatingAllImplicitStyles = wasReevaluating; });
             IFC_RETURN(pElement->UpdateImplicitStyle(NULL, NULL, /*bForceUpdate*/TRUE));
         }

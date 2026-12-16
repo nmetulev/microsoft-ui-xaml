@@ -6,7 +6,7 @@
 #include "IXamlSchemaObject.h"
 #include "TypeBits.h"
 #include "XamlTypeTokens.h"
-#include <XamlHotReload.h>
+#include <XamlMarkupUpdate.h>
 
 class XamlSchemaContext;
 class XamlNamespace;
@@ -146,11 +146,11 @@ private:
     HRESULT GetBoolTypeBit(BoolTypeBits fTypeBit, bool& bValue);
     HRESULT RetrieveBoolTypeBits(const XamlBitSet<BoolTypeBits>& fTypeBits);
 
-    // XAML hot reload: once types changed (XamlHotReload::g_typeCacheGeneration), properties this type didn't have
+    // Markup updates: once types changed (XamlMarkupUpdate::g_typeCacheGeneration), properties this type didn't have
     // may exist now, so cached misses are forgotten. Properties found keep their identity.
     void ForgetMissesIfTypesChanged()
     {
-        const std::uint32_t generation = XamlHotReload::g_typeCacheGeneration.load(std::memory_order_relaxed);
+        const std::uint32_t generation = XamlMarkupUpdate::g_typeCacheGeneration.load(std::memory_order_relaxed);
         if (generation != m_typeCacheGeneration)
         {
             m_typeCacheGeneration = generation;
@@ -245,7 +245,7 @@ private:
     
     static const size_t invalidIndex = static_cast<size_t>(-1);
     size_t m_uiRuntimeIndex = invalidIndex;
-    std::uint32_t m_typeCacheGeneration = XamlHotReload::g_typeCacheGeneration.load(std::memory_order_relaxed);
+    std::uint32_t m_typeCacheGeneration = XamlMarkupUpdate::g_typeCacheGeneration.load(std::memory_order_relaxed);
 };
 
 class KnownXamlType 

@@ -1060,7 +1060,12 @@ _Check_return_ HRESULT MetadataAPI::RefreshChangedCustomType(_In_ const CClassIn
         IGNOREHR(provider->GetXamlTypeByFullName(fullName.GetHSTRING(), &current));
     }
 
+    // The provider is called without the lock. Another thread can have refreshed the type in the meantime.
     DynamicMetadataStorageInstanceWithLock storage;
+    if (!customType->IsChanged())
+    {
+        return S_OK;
+    }
     auto previous = customType->ReplaceXamlType(current.Get());
     if (current != nullptr && previous != nullptr && previous.Get() != current.Get())
     {
@@ -1440,7 +1445,7 @@ _Check_return_ HRESULT MetadataAPI::TryImportPropertyInfoFromMetadataProvider(_I
 
     IFCEXPECT_RETURN(!pType->IsBuiltinType());
 
-    // XAML hot reload: a type whose code changed is asked for again, so members added to it are found.
+    // Markup updates: ask again for a type whose code changed, so that members added to it are found.
     IFC_RETURN(RefreshChangedCustomType(pType));
 
     // Make sure we were able to resolve this as a custom type.

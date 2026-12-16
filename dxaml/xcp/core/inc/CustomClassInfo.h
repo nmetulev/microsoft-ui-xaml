@@ -4,6 +4,7 @@
 #pragma once
 #include "TypeTableStructs.h"
 #include "TypeNamePtr.h"
+#include <atomic>
 
 class CCustomClassInfo : public CClassInfo
 {
@@ -46,7 +47,7 @@ public:
         m_spXamlType = nullptr;
     }
 
-    // XAML hot reload: an entry MetadataAPI::ImportUnknownClassInfo made because no provider knew the name, i.e. a
+    // Markup updates: an entry MetadataAPI::ImportUnknownClassInfo made because no provider knew the name, i.e. a
     // cached "not found". These are the names forgotten when a tool says types changed.
     bool IsUnresolved() const
     {
@@ -58,23 +59,25 @@ public:
         m_isUnresolved = true;
     }
 
-    // XAML hot reload: the type's code may have changed (new members). The next member lookup that finds nothing asks
-    // the metadata provider for the type again (MetadataAPI::RefreshChangedCustomType).
+    // Markup updates: the type's code can have changed (new members). The next member lookup that finds nothing asks
+    // the metadata provider for the type again (MetadataAPI::RefreshChangedCustomType). Any UI thread can read the
+    // flag without a lock. MarkChanged and ReplaceXamlType run with the metadata storage lock held.
     void MarkChanged()
     {
-        m_changed = true;
+        m_changed.store(true, std::memory_order_release);
     }
 
     bool IsChanged() const
     {
-        return m_changed;
+        return m_changed.load(std::memory_order_acquire);
     }
 
-    // Swaps in the provider's current description of this type, and returns the previous one, which the caller keeps
-    // alive because GetXamlTypeNoRef callers don't hold a reference. A null xamlType keeps the current one.
+    // Swaps in the provider's current description of this type, and returns the previous one. The caller keeps the
+    // previous one alive, because callers of GetXamlTypeNoRef on other threads hold no reference to it. A null
+    // xamlType keeps the current one.
     ctl::ComPtr<xaml_markup::IXamlType> ReplaceXamlType(_In_opt_ xaml_markup::IXamlType* xamlType)
     {
-        m_changed = false;
+        m_changed.store(false, std::memory_order_release);
         ctl::ComPtr<xaml_markup::IXamlType> previous = m_spXamlType;
         if (xamlType != nullptr)
         {
@@ -99,5 +102,5 @@ private:
     KnownNamespaceIndex                                     m_nNamespaceIndex;
     bool                                                    m_isBindable{};
     bool                                                    m_isUnresolved{};
-    bool                                                    m_changed{};
+    std::atomic<bool>                                       m_changed{ false };
 };

@@ -16,6 +16,7 @@
 #include <XamlTraceLogging.h>
 #include "XamlTelemetry.h"
 #include "LoadLibraryAbs.h"
+#include <XamlMarkupUpdate.h>
 
 #include <WinUIrc.ver>           //  To define VER_FILEVERSION_STR
 
@@ -375,4 +376,14 @@ extern "C" void WINAPI XamlCheckProcessRequirements()
         TraceLoggingLevel(WINEVENT_LEVEL_VERBOSE));
 
     return;
+}
+
+// The app's types changed while it runs (for example, a .NET code update added a type, or a property to a type that
+// the app already uses). WinUI forgets the type names and members that it did not find before, and asks the metadata
+// provider again on the next lookup. Types that the app already uses keep their identity. Callable from any thread.
+extern "C" HRESULT WINAPI XamlNotifyTypesChanged()
+{
+    DirectUI::MetadataAPI::InvalidateCustomTypeCaches();
+    XamlMarkupUpdate::g_typeCacheGeneration.fetch_add(1);
+    return S_OK;
 }

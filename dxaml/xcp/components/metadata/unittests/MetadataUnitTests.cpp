@@ -709,7 +709,7 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
         VERIFY_SUCCEEDED(MetadataAPI::TryGetPropertyByName(type, c_addedMemberName, &property));
         VERIFY_IS_NULL(property);
 
-        // .NET hot reload adds the member: the type's first description doesn't have it until the tool says types changed.
+        // A .NET code update adds the member: the type's first description doesn't have it until the tool says types changed.
         current = after;
         VERIFY_SUCCEEDED(MetadataAPI::TryGetPropertyByName(type, c_addedMemberName, &property));
         VERIFY_IS_NULL(property);
