@@ -77,7 +77,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 <#+         { #>
             global::System.Uri resourceLocator = new global::System.Uri("<#=defaultUri#>");
 <#+         } #>
-<#+         string loadType = (ProjectInfo.IsLibrary) ? "Nested" : "Application"; #>
+<#=ResolveUriForUpdates#><#+         string loadType = (ProjectInfo.IsLibrary) ? "Nested" : "Application"; #>
 <#+         if(!String.IsNullOrEmpty(Model.CodeInfo.XamlComponentResourceLocation)) #>
 <#+         { #>
             <#=Globalize(KnownTypes.Application)#>.LoadComponent(this, resourceLocator, <#=Globalize(KnownTypes.ComponentResourceLocation)#>.<#=Model.CodeInfo.XamlComponentResourceLocation#>);
@@ -86,7 +86,7 @@ namespace <#=Model.CodeInfo.ClassName.Namespace#>
 <#+         { #>
             <#=Globalize(KnownTypes.Application)#>.LoadComponent(this, resourceLocator, <#=Globalize(KnownTypes.ComponentResourceLocation)#>.<#=loadType#>);
 <#+         } #>
-<#=AfterLoadComponentForUpdates#>        }
+<#=AfterLoadComponentForUpdates#><#=ComponentLoadedForUpdates#>        }
 
         partial void UnloadObject(<#=Globalize(KnownTypes.DependencyObject)#> unloadableObject);
 <#+     } #>

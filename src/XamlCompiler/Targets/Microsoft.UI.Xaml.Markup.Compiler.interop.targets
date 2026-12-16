@@ -82,7 +82,8 @@ Licensed under the MIT License. See LICENSE in the project root for license info
 
         <!-- C# only, opt-in: generate page code that .NET metadata updates (Edit and Continue) can apply after a page is
              compiled again by XamlCompiler.exe in serve mode. Off by default and not tied to the configuration: a tool that
-             uses serve mode sets it on its own builds. When it is off, the generated code doesn't change. See
+             uses serve mode sets it on its own builds. The generated InitializeComponent then also loads the markup at the URI
+             that a tool sets in AppContext, so don't ship an app with it. When it is off, the generated code doesn't change. See
              docs\design-notes\xamlcompiler-serve-mode.md. -->
         <EnableXamlUpdatableCodegen Condition="'$(EnableXamlUpdatableCodegen)' == ''">false</EnableXamlUpdatableCodegen>
 
