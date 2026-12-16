@@ -614,4 +614,55 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
         VERIFY_ARE_EQUAL(static_cast<HRESULT>(0x802B000A) /* E_XAMLPARSEFAILED */, outsideTemplateHr);
     }
 
+    void ControlTemplateIntegrationTests::NewTemplateTakesElementFromOldPartThatIsStillAlive()
+    {
+        TestCleanupWrapper cleanup;
+
+        // SplitView.Pane is a UIElement, and a UIElement can have only one parent.
+        auto loadTemplate = []()
+        {
+            return safe_cast<ControlTemplate^>(XamlReader::Load(
+                L"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='SplitView'>"
+                L"  <Grid><Border Child='{TemplateBinding Pane}' /></Grid>"
+                L"</ControlTemplate>"));
+        };
+        auto getPart = [](SplitView^ view)
+        {
+            return safe_cast<Border^>(safe_cast<Grid^>(VisualTreeHelper::GetChild(view, 0))->Children->GetAt(0));
+        };
+
+        SplitView^ view = nullptr;
+        TextBlock^ pane = nullptr;
+        Border^ oldPart = nullptr;
+
+        RunOnUIThread([&]()
+        {
+            pane = ref new TextBlock();
+            view = ref new SplitView();
+            view->Pane = pane;
+            view->Template = loadTemplate();
+            TestServices::WindowHelper->WindowContent = view;
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            // The test keeps the old part alive, as an app can (for example, for its composition visual).
+            oldPart = getPart(view);
+            VERIFY_IS_TRUE(oldPart->Child == pane);
+
+            view->Template = loadTemplate();
+            view->UpdateLayout();
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            auto newPart = getPart(view);
+            VERIFY_IS_FALSE(newPart == oldPart);
+            VERIFY_IS_TRUE(newPart->Child == pane, L"The part of the new template shows the pane.");
+            VERIFY_IS_NULL(oldPart->Child, L"The old part let go of the pane.");
+        });
+    }
+
 } } } } } }
