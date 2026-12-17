@@ -23,6 +23,12 @@
 using namespace Theming;
 using namespace DirectUI;
 
+namespace
+{
+    // Set while InvalidateImplicitStyles looks up every implicit style in a subtree again.
+    thread_local bool t_reevaluatingAllImplicitStyles = false;
+}
+
 CFrameworkElement::CFrameworkElement(_In_ CCoreServices *pCore)
     : CUIElement(pCore)
     , m_eImplicitStyleProvider(ImplicitStyleProvider::None)
@@ -685,7 +691,7 @@ CFrameworkElement::UpdateImplicitStyle(
             auto runtimeEnabledFeatureDetector = RuntimeFeatureBehavior::GetRuntimeEnabledFeatureDetector();
 
             // XamlDiagnostics signals it modified the implicit style by passing in the same style as pOldStyle and pNewStyle.
-            const bool xamlDiagRefresh = bForceUpdate && (pOldStyle == pNewStyle) && runtimeEnabledFeatureDetector->IsFeatureEnabled(RuntimeFeatureBehavior::RuntimeEnabledFeature::XamlDiagnostics);
+            const bool xamlDiagRefresh = bForceUpdate && (pOldStyle == pNewStyle) && !t_reevaluatingAllImplicitStyles && runtimeEnabledFeatureDetector->IsFeatureEnabled(RuntimeFeatureBehavior::RuntimeEnabledFeature::XamlDiagnostics);
             if (!xamlDiagRefresh || pNewStyle)
             {
                 // pNewStyle may not be applicable to this item, but one of the children, so re-ensure this implicit style if the one
@@ -743,6 +749,13 @@ CFrameworkElement::InvalidateImplicitStyles(
         }
         else
         {
+            // This pass looks up every implicit style again. XamlDiagnostics uses the same arguments to remove
+            // implicit styles (see UpdateImplicitStyle). Mark this pass, so that a dictionary replaced while a
+            // diagnostics tool is attached does not remove the implicit styles of the whole subtree. Without
+            // XamlDiagnostics the flag changes nothing.
+            const bool wasReevaluating = t_reevaluatingAllImplicitStyles;
+            t_reevaluatingAllImplicitStyles = true;
+            auto restore = wil::scope_exit([wasReevaluating]() { t_reevaluatingAllImplicitStyles = wasReevaluating; });
             IFC_RETURN(pElement->UpdateImplicitStyle(NULL, NULL, /*bForceUpdate*/TRUE));
         }
     }

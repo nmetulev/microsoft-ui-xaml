@@ -51,6 +51,12 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
                 TEST_METHOD_PROPERTY(L"Hosting:Mode", L"WPF")
                 TEST_METHOD_PROPERTY(L"TestPass:IncludeOnlyOn", L"Desktop")
             END_TEST_METHOD()
+
+            BEGIN_TEST_METHOD(ReplacedResourcesKeepImplicitStyles)
+                TEST_METHOD_PROPERTY(L"Description", L"While XamlDiagnostics is attached, an element whose Resources are replaced by a dictionary with an implicit style gets the new implicit style. The implicit styles of the subtree are not removed.")
+                TEST_METHOD_PROPERTY(L"Hosting:Mode", L"WPF")
+                TEST_METHOD_PROPERTY(L"TestPass:IncludeOnlyOn", L"Desktop")
+            END_TEST_METHOD()
         };
     }
 } } } } }
