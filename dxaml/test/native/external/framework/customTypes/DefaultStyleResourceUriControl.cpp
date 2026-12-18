@@ -29,3 +29,9 @@ InvalidDefaultStyleResourceUriControl::InvalidDefaultStyleResourceUriControl()
     DefaultStyleKey = InvalidDefaultStyleResourceUriControl::typeid->FullName;
     DefaultStyleResourceUri = ref new ::Windows::Foundation::Uri(L"ms-resource://invalidMap/Files/Resources/asdf/asdf/asds/sadfasf.xaml");
 }
+
+ReplaceableDefaultStyleControl::ReplaceableDefaultStyleControl()
+{
+    DefaultStyleKey = ReplaceableDefaultStyleControl::typeid->FullName;
+    DefaultStyleResourceUri = ref new ::Windows::Foundation::Uri(L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.xaml");
+}

@@ -292,6 +292,12 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
             TEST_METHOD_PROPERTY(L"HasAssociatedMasterFile", L"True")
         END_TEST_METHOD()
 
+        BEGIN_TEST_METHOD(ReplacedDefaultStylesApplyToLiveAndNewControls)
+            TEST_METHOD_PROPERTY(L"Description",
+                L"After XamlReplaceDefaultStyles, a live control gets the new default style (setter and template), a new control gets it too, and a null URI goes back to the built styles.")
+            TEST_METHOD_PROPERTY(L"Hosting:Mode", L"WPF")
+        END_TEST_METHOD()
+
         BEGIN_TEST_METHOD(ResourceManagerReportsUnresolvedMrtPropertyBagEntryForXUid)
             TEST_METHOD_PROPERTY(L"Description",
                 L"Verifies a missing MRT subtree or resource map preserves authored values, while an existing MRT subtree whose entries are not properties of the element fails the load naming the x:Uid")

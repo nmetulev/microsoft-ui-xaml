@@ -88,6 +88,11 @@ namespace DirectUI
                     ctl::addref_interface(*ppStyles);
                 }
 
+                bool Holds(_In_opt_ const ResourceDictionary* pStyles) const
+                {
+                    return m_pStyles == pStyles;
+                }
+
         private:
                 ResourceDictionary* m_pStyles;
     };
@@ -106,6 +111,17 @@ namespace DirectUI
             bool m_fLoadGenericXaml;
             ResourceDictionary* m_pAppStyles;
             StyleResourceHelper m_resourceHelper;
+
+            // The themes/generic.xaml files that this cache loaded: the URI (normalized), the replacement it was loaded
+            // from (empty: the built one), and the dictionary, which m_stylesMap or m_pAppStyles holds.
+            struct LoadedGenericXaml
+            {
+                std::wstring Uri;
+                std::wstring LoadedFrom;
+                ResourceDictionary* StylesNoRef;
+            };
+            std::vector<LoadedGenericXaml> m_loadedGenericXaml;
+            std::uint32_t m_replacementGeneration = 0;
 
             _Check_return_ HRESULT LoadStylesFromFile(
                 _In_z_ const WCHAR* wszXamlFilePath,
@@ -149,6 +165,13 @@ namespace DirectUI
             _Check_return_ HRESULT LoadThemeResources();
 
             void Clear();
+
+            // XamlReplaceDefaultStyles: later loads of the default styles at uri read newUri instead (null: the built
+            // file again). Any thread.
+            static void ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri);
+
+            // Forgets the default styles whose replacement changed since this cache loaded them.
+            void ForgetReplacedStyles();
 
             bool IsGenericXamlFilePathAvailableFromMUX() const;
     };
@@ -194,6 +217,10 @@ namespace DirectUI
                 _Outptr_result_maybenull_ Style** ppStyle);
 
             _Check_return_ HRESULT RefreshImmersiveColors();
+
+            // On a UI thread, after XamlReplaceDefaultStyles: forgets the replaced default styles, and gives each live
+            // control of this thread whose default style changed the new one.
+            _Check_return_ HRESULT RefreshReplacedStyles();
 
             // Get Style Cache. Returned object is not reference counted.
             StyleCache* GetStyleCache() { return &m_cache; }

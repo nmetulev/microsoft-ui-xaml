@@ -1163,6 +1163,58 @@ Cleanup:
 
 //------------------------------------------------------------------------
 //
+//  Method:   RefreshBuiltInStyle
+//
+//  Synopsis:
+//      Applies the current builtin style if it is not the one applied.
+//      A tool replaced the default styles (XamlReplaceDefaultStyles).
+//
+//------------------------------------------------------------------------
+_Check_return_ HRESULT CControl::RefreshBuiltInStyle()
+{
+    if (!m_fIsBuiltInStyleApplied || !SupportsBuiltInStyles())
+    {
+        return S_OK;
+    }
+
+    CStyle* style = nullptr;
+    IFC_RETURN(GetBuiltInStyle(&style));
+    if (style == m_pBuiltInStyle)
+    {
+        ReleaseInterface(style);
+        return S_OK;
+    }
+
+    // As ApplyBuiltInStyle: the new style is in place before the properties are evaluated again. A new Template setter
+    // gives the control a new template.
+    CStyle* oldStyle = m_pBuiltInStyle;
+    m_pBuiltInStyle = style;
+    m_fIsDefaultStyleApplying = TRUE;
+    auto cleanup = wil::scope_exit([&]()
+    {
+        ReleaseInterface(oldStyle);
+        m_fIsDefaultStyleApplying = FALSE;
+    });
+    IFC_RETURN(OnStyleChanged(oldStyle, m_pBuiltInStyle, BaseValueSourceBuiltInStyle));
+
+    // InvalidateProperty doesn't evaluate Template again for a built-in style when it looks set by a style, because a
+    // built-in style is otherwise applied only once. Here the old built-in style set it, so evaluate it again.
+    if (oldStyle)
+    {
+        CValue oldTemplate;
+        bool found = false;
+        IFC_RETURN(oldStyle->GetPropertyValue(KnownPropertyIndex::Control_Template, &oldTemplate, &found));
+        if (found && oldTemplate.AsObject() == GetTemplate().get())
+        {
+            IFC_RETURN(static_cast<CDependencyObject*>(this)->InvalidateProperty(DirectUI::MetadataAPI::GetDependencyPropertyByIndex(KnownPropertyIndex::Control_Template), BaseValueSourceUnknown));
+        }
+    }
+
+    return S_OK;
+}
+
+//------------------------------------------------------------------------
+//
 //  Method:   GetBuiltInStyle
 //
 //  Synopsis:
