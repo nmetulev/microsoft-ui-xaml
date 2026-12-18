@@ -18,6 +18,25 @@
 #include "MetadataAPI.h"
 #include <OptionalChangeState.h>
 
+// The old template's parts can still be alive (an app may hold one, e.g. for its composition
+// visual), so their bindings would keep objects that came from this control, such as a UIElement
+// template-bound into Border.Child. Release those so the new template's parts can take them.
+static _Check_return_ HRESULT ReleaseObjectsBoundIntoOldTemplate(_In_ CControl* control, _In_ CUIElement* element)
+{
+    if (element->GetTemplatedParent() == control)
+    {
+        IFC_RETURN(FxCallbacks::DependencyObject_ClearExpressionsHoldingSingleParentObjects(element));
+    }
+
+    auto children = element->GetUnsortedChildren();
+    for (UINT32 i = 0; i < children.GetCount(); i++)
+    {
+        IFC_RETURN(ReleaseObjectsBoundIntoOldTemplate(control, children[i]));
+    }
+
+    return S_OK;
+}
+
 //  Class:  CControl
 //
 //  Synopsis:
@@ -70,6 +89,9 @@ CControl::SetValue(_In_ const SetValueParams& args)
                         {
                             IFC_RETURN(E_INVALIDARG);
                         }
+
+                        IFC_RETURN(ReleaseObjectsBoundIntoOldTemplate(this, pUIElement));
+
                         IFC_RETURN(this->RemoveChild(pUIElement));
                         IFC_RETURN(GetContext()->RemoveNameScope(this, Jupiter::NameScoping::NameScopeType::TemplateNameScope));
                     }
@@ -1137,6 +1159,58 @@ Cleanup:
     m_fIsDefaultStyleApplying = FALSE;
 
     RRETURN(hr);
+}
+
+//------------------------------------------------------------------------
+//
+//  Method:   RefreshBuiltInStyle
+//
+//  Synopsis:
+//      Applies the current builtin style if it is not the one applied.
+//      A tool replaced the default styles (XamlReplaceDefaultStyles).
+//
+//------------------------------------------------------------------------
+_Check_return_ HRESULT CControl::RefreshBuiltInStyle()
+{
+    if (!m_fIsBuiltInStyleApplied || !SupportsBuiltInStyles())
+    {
+        return S_OK;
+    }
+
+    CStyle* style = nullptr;
+    IFC_RETURN(GetBuiltInStyle(&style));
+    if (style == m_pBuiltInStyle)
+    {
+        ReleaseInterface(style);
+        return S_OK;
+    }
+
+    // As ApplyBuiltInStyle: the new style is in place before the properties are evaluated again. A new Template setter
+    // gives the control a new template.
+    CStyle* oldStyle = m_pBuiltInStyle;
+    m_pBuiltInStyle = style;
+    m_fIsDefaultStyleApplying = TRUE;
+    auto cleanup = wil::scope_exit([&]()
+    {
+        ReleaseInterface(oldStyle);
+        m_fIsDefaultStyleApplying = FALSE;
+    });
+    IFC_RETURN(OnStyleChanged(oldStyle, m_pBuiltInStyle, BaseValueSourceBuiltInStyle));
+
+    // InvalidateProperty doesn't evaluate Template again for a built-in style when it looks set by a style, because a
+    // built-in style is otherwise applied only once. Here the old built-in style set it, so evaluate it again.
+    if (oldStyle)
+    {
+        CValue oldTemplate;
+        bool found = false;
+        IFC_RETURN(oldStyle->GetPropertyValue(KnownPropertyIndex::Control_Template, &oldTemplate, &found));
+        if (found && oldTemplate.AsObject() == GetTemplate().get())
+        {
+            IFC_RETURN(static_cast<CDependencyObject*>(this)->InvalidateProperty(DirectUI::MetadataAPI::GetDependencyPropertyByIndex(KnownPropertyIndex::Control_Template), BaseValueSourceUnknown));
+        }
+    }
+
+    return S_OK;
 }
 
 //------------------------------------------------------------------------

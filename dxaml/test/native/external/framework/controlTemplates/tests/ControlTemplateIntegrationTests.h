@@ -88,6 +88,10 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
             TEST_METHOD_PROPERTY(L"Description", L"A TemplateBinding from the object-typed Content to a double property applies compatible values and falls back to the default value for incompatible ones; a TemplateBinding between double properties propagates a rejected value as an exception and keeps the target value; {TemplateBinding} outside a template fails to load.")
         END_TEST_METHOD()
 
+        BEGIN_TEST_METHOD(NewTemplateTakesElementFromOldPartThatIsStillAlive)
+            TEST_METHOD_PROPERTY(L"Description", L"A control gets a new template while the app holds a part of its old template. The old part shows a UIElement through a TemplateBinding. The part of the new template gets the element, and the old part lets go of it.")
+        END_TEST_METHOD()
+
     private:
     };
 } } } } } }

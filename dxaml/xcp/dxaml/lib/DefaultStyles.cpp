@@ -21,6 +21,62 @@
 using namespace DirectUI;
 using namespace xaml_hosting;
 
+namespace
+{
+    // XamlReplaceDefaultStyles: the replaced themes/generic.xaml files (normalized URI to new URI), for all UI threads.
+    // Each StyleCache remembers the generation that it checked and forgets what changed on its next lookup.
+    struct DefaultStyleReplacements
+    {
+        std::mutex Lock;
+        std::map<std::wstring, std::wstring> NewUris;
+        std::atomic<std::uint32_t> Generation{ 0 };
+    };
+
+    // Intentionally leaked, so that lookups during process shutdown never use a destroyed map.
+    DefaultStyleReplacements& Replacements()
+    {
+        static auto* replacements = new DefaultStyleReplacements();
+        return *replacements;
+    }
+
+    // ms-resource:///Files/Lib/themes/generic.xaml (the URI that WinUI makes) and ms-appx:///Lib/Themes/Generic.xaml (the
+    // URI that a tool knows) name the same file.
+    std::wstring NormalizeStylesUri(_In_reads_(count) const WCHAR* uri, size_t count)
+    {
+        std::wstring normalized(uri, count);
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(), towlower);
+        constexpr std::wstring_view files = L"ms-resource:///files/";
+        if (normalized.compare(0, files.size(), files) == 0)
+        {
+            normalized = L"ms-appx:///" + normalized.substr(files.size());
+        }
+        return normalized;
+    }
+
+    // The new URI for the default styles at uri, or empty.
+    std::wstring GetReplacementUri(const std::wstring& uri)
+    {
+        auto& replacements = Replacements();
+        std::lock_guard<std::mutex> lock(replacements.Lock);
+        const auto it = replacements.NewUris.find(uri);
+        return it == replacements.NewUris.end() ? std::wstring() : it->second;
+    }
+
+    void CollectControls(_In_ CUIElement* element, _Inout_ std::vector<xref_ptr<CControl>>& controls)
+    {
+        if (auto control = do_pointer_cast<CControl>(element))
+        {
+            controls.emplace_back(control);
+        }
+
+        auto children = element->GetUnsortedChildren();
+        for (UINT32 i = 0; i < children.GetCount(); i++)
+        {
+            CollectControls(children[i], controls);
+        }
+    }
+}
+
 #if DBG
 static const WCHAR XAML_DEBUG_KEY_NAME[] = XAML_ROOT_KEY L"\\Debug";
 static const WCHAR XAML_DEBUG_VALUE_NAME[] = L"GenericXamlPath";
@@ -114,7 +170,16 @@ _Check_return_ HRESULT StyleCache::LoadStylesFromResourceUri(
 
     *pfResourceLocated = FALSE;
 
-    if (FAILED(CoreImports::CoreServices_TryGetApplicationResource(DXamlCore::GetCurrent()->GetHandle(), strResourceUri, spXamlMemory.ReleaseAndGetAddressOf(), &bIsBinaryXaml)))
+    // A tool can give this file a new URI (XamlReplaceDefaultStyles). Relative URIs in it resolve against the new URI.
+    const std::wstring normalizedUri = NormalizeStylesUri(strResourceUri.GetBuffer(), strResourceUri.GetCount());
+    const std::wstring replacementUri = GetReplacementUri(normalizedUri);
+    xstring_ptr strLoadUri = strResourceUri;
+    if (!replacementUri.empty())
+    {
+        IFC_RETURN(xstring_ptr::CloneBuffer(replacementUri.c_str(), static_cast<XUINT32>(replacementUri.size()), &strLoadUri));
+    }
+
+    if (FAILED(CoreImports::CoreServices_TryGetApplicationResource(DXamlCore::GetCurrent()->GetHandle(), strLoadUri, spXamlMemory.ReleaseAndGetAddressOf(), &bIsBinaryXaml)))
     {
         return S_OK;
     }
@@ -136,7 +201,8 @@ _Check_return_ HRESULT StyleCache::LoadStylesFromResourceUri(
         buffer.m_count = 2;
     }
 
-    IFC_RETURN(LoadStylesFromBuffer(buffer, XSTRING_PTR_EPHEMERAL(L"Microsoft.UI.Xaml.dll"), strResourceUri, ppStyles));
+    IFC_RETURN(LoadStylesFromBuffer(buffer, XSTRING_PTR_EPHEMERAL(L"Microsoft.UI.Xaml.dll"), strLoadUri, ppStyles));
+    m_loadedGenericXaml.push_back({ normalizedUri, replacementUri, *ppStyles });
 
     return S_OK;
 }
@@ -493,6 +559,7 @@ void StyleCache::Clear()
     ctl::release_interface(m_pAppStyles);
     m_fLoadedAppStyles = FALSE;
     m_stylesMap.clear();
+    m_loadedGenericXaml.clear();
 
     DXamlCore *pCore = DXamlCore::GetCurrent();
     if (pCore != NULL)
@@ -506,6 +573,57 @@ void StyleCache::Clear()
 
     m_fLoadedThemeXaml = FALSE;
     m_fLoadGenericXaml = FALSE;
+}
+
+/* static */ void StyleCache::ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri)
+{
+    auto& replacements = Replacements();
+    const std::wstring key = NormalizeStylesUri(uri, wcslen(uri));
+    {
+        std::lock_guard<std::mutex> lock(replacements.Lock);
+        if (newUri && *newUri)
+        {
+            replacements.NewUris[key] = newUri;
+        }
+        else
+        {
+            replacements.NewUris.erase(key);
+        }
+    }
+    replacements.Generation.fetch_add(1);
+}
+
+void StyleCache::ForgetReplacedStyles()
+{
+    const std::uint32_t generation = Replacements().Generation.load();
+    if (generation == m_replacementGeneration)
+    {
+        return;
+    }
+    m_replacementGeneration = generation;
+
+    for (auto loaded = m_loadedGenericXaml.begin(); loaded != m_loadedGenericXaml.end();)
+    {
+        if (GetReplacementUri(loaded->Uri) == loaded->LoadedFrom)
+        {
+            ++loaded;
+            continue;
+        }
+
+        // Every library and namespace that uses these styles (directly, from a parent namespace, or as the app's
+        // fallback) loads them again.
+        const ResourceDictionary* stale = loaded->StylesNoRef;
+        for (auto entry = m_stylesMap.begin(); entry != m_stylesMap.end();)
+        {
+            entry = entry->second.Holds(stale) ? m_stylesMap.erase(entry) : std::next(entry);
+        }
+        if (m_pAppStyles == stale)
+        {
+            ctl::release_interface(m_pAppStyles);
+            m_fLoadedAppStyles = FALSE;
+        }
+        loaded = m_loadedGenericXaml.erase(loaded);
+    }
 }
 
 _Check_return_ HRESULT StyleCache::GetStyles(
@@ -542,6 +660,8 @@ _Check_return_ HRESULT StyleCache::GetStyles(
     }
 
     *ppStyles = NULL;
+
+    ForgetReplacedStyles();
 
     // Styles can reference theme resources, so make sure it's loaded
     if (!m_fLoadedThemeXaml)
@@ -646,6 +766,32 @@ bool StyleCache::IsGenericXamlFilePathAvailableFromMUX() const
 __inline DWORD FormatToARGB(DWORD color)
 {
     return (((((GetRValue(color) << 8) + GetGValue(color)) << 8) + GetBValue(color)) | (0xFF000000 & color));
+}
+
+_Check_return_ HRESULT
+DefaultStyles::RefreshReplacedStyles()
+{
+    m_cache.ForgetReplacedStyles();
+
+    // Collect first: a new template removes the old template's controls from the tree.
+    std::vector<xref_ptr<CControl>> controls;
+    for (const auto& contentRoot : DXamlCore::GetCurrent()->GetHandle()->GetContentRootCoordinator()->GetContentRoots())
+    {
+        if (CUIElement* root = contentRoot->GetVisualTreeNoRef()->GetRootElementNoRef())
+        {
+            CollectControls(root, controls);
+        }
+    }
+
+    for (const auto& control : controls)
+    {
+        if (control->IsActive())
+        {
+            IFC_RETURN(control->RefreshBuiltInStyle());
+        }
+    }
+
+    return S_OK;
 }
 
 _Check_return_ HRESULT
@@ -928,4 +1074,26 @@ Cleanup:
     ReleaseInterface(pValue);
 
     RRETURN(hr);
+}
+
+// Exported from Microsoft.UI.Xaml.dll (PRIVATE, see Microsoft.UI.Xaml.def). A tool replaced a themes/generic.xaml file:
+// later loads of the default styles at uri read newUri instead. uri is the file as the app's build has it, for example
+// ms-appx:///MyLibrary/Themes/Generic.xaml (a library) or ms-appx:///Themes/Generic.xaml (the app). A null newUri goes
+// back to the built file. On a UI thread, the live controls of that thread whose default style changed get the new one
+// (a new Template setter gives them a new template). Other UI threads use the new styles for controls created later.
+extern "C" HRESULT WINAPI XamlReplaceDefaultStyles(_In_z_ LPCWSTR uri, _In_opt_z_ LPCWSTR newUri)
+{
+    if (uri == nullptr || *uri == L'\0')
+    {
+        return E_INVALIDARG;
+    }
+
+    StyleCache::ReplaceDefaultStyles(uri, newUri);
+
+    DXamlCore* core = DXamlCore::GetCurrentNoCreate();
+    if (core != nullptr && core->GetDefaultStyles() != nullptr)
+    {
+        IFC_RETURN(core->GetDefaultStyles()->RefreshReplacedStyles());
+    }
+    return S_OK;
 }

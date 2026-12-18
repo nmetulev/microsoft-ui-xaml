@@ -37,4 +37,14 @@ namespace Tests { namespace Native { namespace External { namespace Framework {
         InvalidDefaultStyleResourceUriControl();
     };
 
+    // Its default style is in ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.xaml, which a test
+    // replaces with XamlReplaceDefaultStyles.
+    [::Windows::Foundation::Metadata::WebHostHiddenAttribute]
+    [Microsoft::UI::Xaml::Data::BindableAttribute]
+    public ref class ReplaceableDefaultStyleControl sealed : public Microsoft::UI::Xaml::Controls::Control
+    {
+    public:
+        ReplaceableDefaultStyleControl();
+    };
+
 } } } }

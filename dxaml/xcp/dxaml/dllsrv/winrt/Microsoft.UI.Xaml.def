@@ -14,3 +14,5 @@ EXPORTS
     GetErrorContextIndex            PRIVATE
     GetHeapHandle                   PRIVATE
     XamlCheckProcessRequirements    PRIVATE
+    XamlNotifyTypesChanged          PRIVATE
+    XamlReplaceDefaultStyles        PRIVATE

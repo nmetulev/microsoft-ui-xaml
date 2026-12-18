@@ -2995,6 +2995,75 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
         TestServices::Utilities->VerifyUIElementTree();
     }
 
+    void StyleIntegrationTests::ReplacedDefaultStylesApplyToLiveAndNewControls()
+    {
+        TestCleanupWrapper cleanup;
+
+        const wchar_t c_builtUri[] = L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.xaml";
+        const wchar_t c_newUri[] = L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.v2.xaml";
+
+        // What a tool does: Microsoft.UI.Xaml.dll exports XamlReplaceDefaultStyles (PRIVATE).
+        using ReplaceDefaultStyles = HRESULT(WINAPI*)(LPCWSTR uri, LPCWSTR newUri);
+        const auto replace = reinterpret_cast<ReplaceDefaultStyles>(
+            GetProcAddress(GetModuleHandleW(L"Microsoft.UI.Xaml.dll"), "XamlReplaceDefaultStyles"));
+        VERIFY_IS_NOT_NULL(replace);
+
+        // The setter value and the Tag of the template's root show which style the control has.
+        const auto verifyStyle = [](ReplaceableDefaultStyleControl^ control, const wchar_t* version)
+        {
+            const std::wstring setter = std::wstring(L"setter-") + version;
+            const std::wstring templateRoot = std::wstring(L"template-") + version;
+            VERIFY_ARE_EQUAL(setter, std::wstring(safe_cast<Platform::String^>(control->Tag)->Data()));
+            auto root = safe_cast<Border^>(VisualTreeHelper::GetChild(control, 0));
+            VERIFY_ARE_EQUAL(templateRoot, std::wstring(safe_cast<Platform::String^>(root->Tag)->Data()));
+        };
+
+        ReplaceableDefaultStyleControl^ live = nullptr;
+        StackPanel^ root = nullptr;
+        RunOnUIThread([&]()
+        {
+            live = ref new ReplaceableDefaultStyleControl();
+            root = ref new StackPanel();
+            root->Children->Append(live);
+            TestServices::WindowHelper->WindowContent = root;
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            verifyStyle(live, L"v1");
+            VERIFY_SUCCEEDED(replace(c_builtUri, c_newUri));
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        ReplaceableDefaultStyleControl^ created = nullptr;
+        RunOnUIThread([&]()
+        {
+            LOG_OUTPUT(L"The live control has the new setter and the new template.");
+            verifyStyle(live, L"v2");
+
+            created = ref new ReplaceableDefaultStyleControl();
+            root->Children->Append(created);
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            LOG_OUTPUT(L"A control created after the call gets the new style.");
+            verifyStyle(created, L"v2");
+
+            VERIFY_SUCCEEDED(replace(c_builtUri, nullptr));
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            LOG_OUTPUT(L"A null URI goes back to the built styles.");
+            verifyStyle(live, L"v1");
+            verifyStyle(created, L"v1");
+        });
+    }
+
     // An app-implemented IPropertyValue of PropertyType::OtherType (its runtime class name is not an IReference).
     private ref class OtherTypePropertyValue sealed : public ::Windows::Foundation::IPropertyValue
     {
