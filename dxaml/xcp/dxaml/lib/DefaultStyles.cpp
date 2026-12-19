@@ -1139,6 +1139,18 @@ extern "C" HRESULT WINAPI XamlReplaceDefaultStyles(_In_z_ LPCWSTR uri, _In_opt_z
         if (errorInfo)
         {
             IGNOREHR(::SetRestrictedErrorInfo(errorInfo.Get()));
+
+            // Return the code that the error info has (for example, a parser error), so that callers use its text.
+            AutoBstr description;
+            AutoBstr restrictedDescription;
+            AutoBstr capabilitySid;
+            HRESULT errorInfoHr = S_OK;
+            if (SUCCEEDED(errorInfo->GetErrorDetails(description.FreeAndGetAddressOf(), &errorInfoHr,
+                    restrictedDescription.FreeAndGetAddressOf(), capabilitySid.FreeAndGetAddressOf()))
+                && FAILED(errorInfoHr))
+            {
+                return errorInfoHr;
+            }
         }
         return hr;
     }

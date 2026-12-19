@@ -3101,8 +3101,9 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
         {
             verifyStyle(live, L"v1");
 
-            LOG_OUTPUT(L"The call returns the error of the template.");
-            VERIFY_FAILED(replace(c_builtUri, c_badUri));
+            LOG_OUTPUT(L"The call returns the error of the template, with the code that its error info has.");
+            const HRESULT hr = replace(c_builtUri, c_badUri);
+            VERIFY_FAILED(hr);
             Microsoft::WRL::ComPtr<IRestrictedErrorInfo> errorInfo;
             VERIFY_SUCCEEDED(::GetRestrictedErrorInfo(&errorInfo));
             VERIFY_IS_NOT_NULL(errorInfo.Get());
@@ -3111,7 +3112,8 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
             wil::unique_bstr restrictedDescription;
             wil::unique_bstr capabilitySid;
             VERIFY_SUCCEEDED(errorInfo->GetErrorDetails(&description, &error, &restrictedDescription, &capabilitySid));
-            LOG_OUTPUT(L"Error: %s", restrictedDescription.get());
+            LOG_OUTPUT(L"Error 0x%08X: %s", error, restrictedDescription.get());
+            VERIFY_ARE_EQUAL(error, hr);
             VERIFY_IS_NOT_NULL(wcsstr(restrictedDescription.get(), L"1,2,3,4,5"));
 
             LOG_OUTPUT(L"The live control keeps its style and template.");
