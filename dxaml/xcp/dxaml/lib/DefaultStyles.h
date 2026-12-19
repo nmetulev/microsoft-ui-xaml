@@ -167,8 +167,8 @@ namespace DirectUI
             void Clear();
 
             // XamlReplaceDefaultStyles: later loads of the default styles at uri read newUri instead (null: the built
-            // file again). Any thread.
-            static void ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri);
+            // file again). Returns the previous new URI (empty: the built file). Any thread.
+            static std::wstring ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri);
 
             // Forgets the default styles whose replacement changed since this cache loaded them.
             void ForgetReplacedStyles();
@@ -218,8 +218,8 @@ namespace DirectUI
 
             _Check_return_ HRESULT RefreshImmersiveColors();
 
-            // On a UI thread, after XamlReplaceDefaultStyles: forgets the replaced default styles, and gives each live
-            // control of this thread whose default style changed the new one.
+            // On a UI thread, after XamlReplaceDefaultStyles: forgets the replaced default styles, gives each live control
+            // of this thread whose default style changed the new one, and applies the new templates.
             _Check_return_ HRESULT RefreshReplacedStyles();
 
             // Get Style Cache. Returned object is not reference counted.

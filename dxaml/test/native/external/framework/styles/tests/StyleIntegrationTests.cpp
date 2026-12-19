@@ -3064,6 +3064,72 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
         });
     }
 
+    void StyleIntegrationTests::ReplacedDefaultStylesWithBadTemplateValueAreNotApplied()
+    {
+        TestCleanupWrapper cleanup;
+        DisableErrorReportingScopeGuard disableErrors;
+
+        const wchar_t c_builtUri[] = L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.xaml";
+        const wchar_t c_badUri[] = L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.badtemplate.xaml";
+        const wchar_t c_newUri[] = L"ms-appx:///resources/native/framework/styles/ReplaceableDefaultStyle.v2.xaml";
+
+        using ReplaceDefaultStyles = HRESULT(WINAPI*)(LPCWSTR uri, LPCWSTR newUri);
+        const auto replace = reinterpret_cast<ReplaceDefaultStyles>(
+            GetProcAddress(GetModuleHandleW(L"Microsoft.UI.Xaml.dll"), "XamlReplaceDefaultStyles"));
+        VERIFY_IS_NOT_NULL(replace);
+
+        const auto verifyStyle = [](ReplaceableDefaultStyleControl^ control, const wchar_t* version)
+        {
+            const std::wstring setter = std::wstring(L"setter-") + version;
+            const std::wstring templateRoot = std::wstring(L"template-") + version;
+            VERIFY_ARE_EQUAL(setter, std::wstring(safe_cast<Platform::String^>(control->Tag)->Data()));
+            auto root = safe_cast<Border^>(VisualTreeHelper::GetChild(control, 0));
+            VERIFY_ARE_EQUAL(templateRoot, std::wstring(safe_cast<Platform::String^>(root->Tag)->Data()));
+        };
+
+        ReplaceableDefaultStyleControl^ live = nullptr;
+        RunOnUIThread([&]()
+        {
+            live = ref new ReplaceableDefaultStyleControl();
+            auto root = ref new StackPanel();
+            root->Children->Append(live);
+            TestServices::WindowHelper->WindowContent = root;
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            verifyStyle(live, L"v1");
+
+            LOG_OUTPUT(L"The call returns the error of the template.");
+            VERIFY_FAILED(replace(c_builtUri, c_badUri));
+            Microsoft::WRL::ComPtr<IRestrictedErrorInfo> errorInfo;
+            VERIFY_SUCCEEDED(::GetRestrictedErrorInfo(&errorInfo));
+            VERIFY_IS_NOT_NULL(errorInfo.Get());
+            wil::unique_bstr description;
+            HRESULT error = S_OK;
+            wil::unique_bstr restrictedDescription;
+            wil::unique_bstr capabilitySid;
+            VERIFY_SUCCEEDED(errorInfo->GetErrorDetails(&description, &error, &restrictedDescription, &capabilitySid));
+            LOG_OUTPUT(L"Error: %s", restrictedDescription.get());
+            VERIFY_IS_NOT_NULL(wcsstr(restrictedDescription.get(), L"1,2,3,4,5"));
+
+            LOG_OUTPUT(L"The live control keeps its style and template.");
+            verifyStyle(live, L"v1");
+        });
+        TestServices::WindowHelper->WaitForIdle();
+
+        RunOnUIThread([&]()
+        {
+            LOG_OUTPUT(L"The next layout pass did not fail, and a later call still applies.");
+            verifyStyle(live, L"v1");
+            VERIFY_SUCCEEDED(replace(c_builtUri, c_newUri));
+            verifyStyle(live, L"v2");
+            VERIFY_SUCCEEDED(replace(c_builtUri, nullptr));
+        });
+        TestServices::WindowHelper->WaitForIdle();
+    }
+
     // An app-implemented IPropertyValue of PropertyType::OtherType (its runtime class name is not an IReference).
     private ref class OtherTypePropertyValue sealed : public ::Windows::Foundation::IPropertyValue
     {

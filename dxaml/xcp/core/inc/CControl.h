@@ -97,7 +97,7 @@ public:
     _Check_return_ HRESULT GetBuiltInStyle(_Outptr_ CStyle **ppStyle);
 
     // Applies the control's current default style when it is not the one applied (see XamlReplaceDefaultStyles).
-    _Check_return_ HRESULT RefreshBuiltInStyle();
+    _Check_return_ HRESULT RefreshBuiltInStyle(_Out_ bool* changed);
 
     _Check_return_ HRESULT CreationComplete() override;
     _Check_return_ HRESULT ApplyTemplate(_Out_ bool& fAddedVisuals) override;

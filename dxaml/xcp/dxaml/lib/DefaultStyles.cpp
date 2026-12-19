@@ -575,22 +575,26 @@ void StyleCache::Clear()
     m_fLoadGenericXaml = FALSE;
 }
 
-/* static */ void StyleCache::ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri)
+/* static */ std::wstring StyleCache::ReplaceDefaultStyles(_In_z_ const WCHAR* uri, _In_opt_z_ const WCHAR* newUri)
 {
     auto& replacements = Replacements();
     const std::wstring key = NormalizeStylesUri(uri, wcslen(uri));
+    std::wstring previous;
     {
         std::lock_guard<std::mutex> lock(replacements.Lock);
+        const auto it = replacements.NewUris.find(key);
+        if (it != replacements.NewUris.end())
+        {
+            previous = std::move(it->second);
+            replacements.NewUris.erase(it);
+        }
         if (newUri && *newUri)
         {
             replacements.NewUris[key] = newUri;
         }
-        else
-        {
-            replacements.NewUris.erase(key);
-        }
     }
     replacements.Generation.fetch_add(1);
+    return previous;
 }
 
 void StyleCache::ForgetReplacedStyles()
@@ -783,11 +787,37 @@ DefaultStyles::RefreshReplacedStyles()
         }
     }
 
+    std::vector<xref_ptr<CControl>> changed;
     for (const auto& control : controls)
     {
+        bool styleChanged = false;
         if (control->IsActive())
         {
-            IFC_RETURN(control->RefreshBuiltInStyle());
+            IFC_RETURN(control->RefreshBuiltInStyle(&styleChanged));
+        }
+        if (styleChanged)
+        {
+            changed.push_back(control);
+        }
+    }
+
+    // Apply the new templates now, not at the next layout pass, so that an error in a template is returned here. The
+    // controls in a new template can use replaced styles too.
+    while (!changed.empty())
+    {
+        const xref_ptr<CControl> control = std::move(changed.back());
+        changed.pop_back();
+        BOOLEAN addedVisuals = FALSE;
+        if (control->IsActive())
+        {
+            IFC_RETURN(control->InvokeApplyTemplate(&addedVisuals));
+        }
+        if (addedVisuals)
+        {
+            if (CUIElement* templateRoot = control->GetFirstChildNoAddRef())
+            {
+                CollectControls(templateRoot, changed);
+            }
         }
     }
 
@@ -1080,7 +1110,8 @@ Cleanup:
 // later loads of the default styles at uri read newUri instead. uri is the file as the app's build has it, for example
 // ms-appx:///MyLibrary/Themes/Generic.xaml (a library) or ms-appx:///Themes/Generic.xaml (the app). A null newUri goes
 // back to the built file. On a UI thread, the live controls of that thread whose default style changed get the new one
-// (a new Template setter gives them a new template). Other UI threads use the new styles for controls created later.
+// and apply its template. If that fails (for example, a template has a value that is not valid), they go back to the
+// previous styles and the error is returned. Other UI threads use the new styles for controls created later.
 extern "C" HRESULT WINAPI XamlReplaceDefaultStyles(_In_z_ LPCWSTR uri, _In_opt_z_ LPCWSTR newUri)
 {
     if (uri == nullptr || *uri == L'\0')
@@ -1088,12 +1119,28 @@ extern "C" HRESULT WINAPI XamlReplaceDefaultStyles(_In_z_ LPCWSTR uri, _In_opt_z
         return E_INVALIDARG;
     }
 
-    StyleCache::ReplaceDefaultStyles(uri, newUri);
+    const std::wstring previousUri = StyleCache::ReplaceDefaultStyles(uri, newUri);
 
     DXamlCore* core = DXamlCore::GetCurrentNoCreate();
-    if (core != nullptr && core->GetDefaultStyles() != nullptr)
+    if (core == nullptr || core->GetDefaultStyles() == nullptr)
     {
-        IFC_RETURN(core->GetDefaultStyles()->RefreshReplacedStyles());
+        return S_OK;
+    }
+
+    const HRESULT hr = core->GetDefaultStyles()->RefreshReplacedStyles();
+    if (FAILED(hr))
+    {
+        Microsoft::WRL::ComPtr<IRestrictedErrorInfo> errorInfo;
+        IGNOREHR(::GetRestrictedErrorInfo(&errorInfo));
+        StyleCache::ReplaceDefaultStyles(uri, previousUri.empty() ? nullptr : previousUri.c_str());
+        IGNOREHR(core->GetDefaultStyles()->RefreshReplacedStyles());
+        // The error is returned here, so it must not also be reported later or added to the text of a later error.
+        IGNOREHR(ErrorHelper::CleanupCoreErrorState());
+        if (errorInfo)
+        {
+            IGNOREHR(::SetRestrictedErrorInfo(errorInfo.Get()));
+        }
+        return hr;
     }
     return S_OK;
 }
