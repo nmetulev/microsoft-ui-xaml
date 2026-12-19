@@ -298,6 +298,12 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
             TEST_METHOD_PROPERTY(L"Hosting:Mode", L"WPF")
         END_TEST_METHOD()
 
+        BEGIN_TEST_METHOD(ReplacedDefaultStylesWithBadTemplateValueAreNotApplied)
+            TEST_METHOD_PROPERTY(L"Description",
+                L"XamlReplaceDefaultStyles returns the error of a template that cannot be applied, the live control keeps its style and template, and the next layout pass does not fail.")
+            TEST_METHOD_PROPERTY(L"Hosting:Mode", L"WPF")
+        END_TEST_METHOD()
+
         BEGIN_TEST_METHOD(ResourceManagerReportsUnresolvedMrtPropertyBagEntryForXUid)
             TEST_METHOD_PROPERTY(L"Description",
                 L"Verifies a missing MRT subtree or resource map preserves authored values, while an existing MRT subtree whose entries are not properties of the element fails the load naming the x:Uid")

@@ -1170,8 +1170,9 @@ Cleanup:
 //      A tool replaced the default styles (XamlReplaceDefaultStyles).
 //
 //------------------------------------------------------------------------
-_Check_return_ HRESULT CControl::RefreshBuiltInStyle()
+_Check_return_ HRESULT CControl::RefreshBuiltInStyle(_Out_ bool* changed)
 {
+    *changed = false;
     if (!m_fIsBuiltInStyleApplied || !SupportsBuiltInStyles())
     {
         return S_OK;
@@ -1184,6 +1185,7 @@ _Check_return_ HRESULT CControl::RefreshBuiltInStyle()
         ReleaseInterface(style);
         return S_OK;
     }
+    *changed = true;
 
     // As ApplyBuiltInStyle: the new style is in place before the properties are evaluated again. A new Template setter
     // gives the control a new template.
