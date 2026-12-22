@@ -881,6 +881,42 @@ L"<Control xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
         });
     }
 
+    void ParserIntegrationTests::LoadComponentReportsItsOwnErrorAfterAnEarlierFailure()
+    {
+        TestCleanupWrapper cleanup;
+        DisableErrorReportingScopeGuard disableErrors;
+
+        const auto loadAndGetMessage = [&](Platform::String^ scenarioName)
+        {
+            try
+            {
+                LoadXamlComponent(ref new Border(), scenarioName);
+            }
+            catch (Platform::Exception^ e)
+            {
+                LOG_OUTPUT(L"%s: 0x%08X %s", scenarioName->Data(), static_cast<unsigned int>(e->HResult), e->Message->Data());
+                return std::wstring(e->Message->Data());
+            }
+            VERIFY_FAIL(L"The load must fail.");
+            return std::wstring();
+        };
+
+        // Both parser routes: the test infrastructure converts text XAML to an XBF stream by default.
+        for (bool enforceXbfV2Stream : { true, false })
+        {
+            RuntimeEnabledFeatureOverride featureEnforceXbfV2Stream(RuntimeFeatureBehavior::RuntimeEnabledFeature::EnforceXbfV2Stream, enforceXbfV2Stream);
+            RunOnUIThread([&]()
+            {
+                const std::wstring first = loadAndGetMessage(L"InvalidThicknessValue.xaml");
+                VERIFY_IS_TRUE(first.find(L"1,2,3,4,5") != std::wstring::npos, L"The first load reports the invalid Thickness.");
+
+                const std::wstring second = loadAndGetMessage(L"MissingThemeResourceKey.xaml");
+                VERIFY_IS_TRUE(second.find(L"1,2,3,4,5") == std::wstring::npos, L"The second load must not report the error of the first load.");
+                VERIFY_IS_TRUE(second.find(L"MissingThemeResourceKeyForTextRoute") != std::wstring::npos, L"The second load reports its own missing key.");
+            });
+        }
+    }
+
 
     void ParserIntegrationTests::VerifyThrowsExceptionOnInvalidLoadFromSource()
     {
