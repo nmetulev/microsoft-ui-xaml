@@ -105,6 +105,10 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests {
             TEST_METHOD_PROPERTY(L"Description", L"Verify XamlParseException is thrown when invalid LoadComponent resource is passed.")
         END_TEST_METHOD()
 
+        BEGIN_TEST_METHOD(LoadComponentReportsItsOwnErrorAfterAnEarlierFailure)
+            TEST_METHOD_PROPERTY(L"Description", L"After a LoadComponent that fails, the next LoadComponent that fails reports its own error, not the error of the earlier load.")
+        END_TEST_METHOD()
+
         BEGIN_TEST_METHOD(VerifyThrowsExceptionOnInvalidLoadFromSource)
             TEST_METHOD_PROPERTY(L"Description", L"Verify XamlParseException is thrown when invalid Source property resource is provided for MergedDictionary.")
         END_TEST_METHOD()

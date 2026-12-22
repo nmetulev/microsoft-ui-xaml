@@ -550,6 +550,16 @@ _Check_return_ HRESULT FrameworkApplication::LoadComponent(
         IFCEXPECT_RETURN(pCoreDO);
     }
 
+    // A failed parse leaves its errors in the error service, and the parser wraps a later failure with the first
+    // recorded error. Start each load without the errors of earlier loads, so that a failure reports its own text.
+    {
+        IErrorService* errorService = nullptr;
+        if (SUCCEEDED(pCore->GetHandle()->getErrorService(&errorService)) && errorService)
+        {
+            errorService->CleanupErrors();
+        }
+    }
+
     HRESULT hr = CoreImports::Application_LoadComponent(
         pCore->GetHandle(),
         pCoreDO,

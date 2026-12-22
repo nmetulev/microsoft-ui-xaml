@@ -250,6 +250,41 @@ namespace Microsoft { namespace UI { namespace Xaml { namespace Tests { namespac
             });
         }
 
+        void StyleTests::ReplacedResourcesKeepImplicitStyles()
+        {
+            auto xamlText = ref new Platform::String(
+            L"<Grid x:Name='root' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>"
+            L"  <Grid.Resources>"
+            L"    <Style TargetType='Button'>"
+            L"       <Setter Property='Tag' Value='old' />"
+            L"    </Style>"
+            L"  </Grid.Resources>"
+            L"  <Button x:Name='steakSauce' Content='Button' />"
+            L"</Grid>");
+            wrl::ComPtr<VisualTreeServiceCallback> callback;
+            auto cleanup = m_connectionHelper->Advise(xamlText, callback);
+            auto root = ih_cast<Grid>(callback->GetElementByName(L"root").Handle);
+            auto button = ih_cast<Button>(callback->GetElementByName(L"steakSauce").Handle);
+
+            RunOnUIThread([&]
+            {
+                VERIFY_IS_TRUE(wcscmp(safe_cast<Platform::String^>(button->Tag)->Data(), L"old") == 0);
+
+                // A dictionary with an implicit style makes WinUI look up every implicit style of the subtree again.
+                root->Resources = safe_cast<ResourceDictionary^>(Markup::XamlReader::Load(
+                    L"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>"
+                    L"  <Style TargetType='Button'><Setter Property='Tag' Value='new' /></Style>"
+                    L"</ResourceDictionary>"));
+            });
+            TestServices::WindowHelper->WaitForIdle();
+
+            RunOnUIThread([&]
+            {
+                VERIFY_IS_NOT_NULL(button->Tag, L"The implicit style was removed instead of looked up again");
+                VERIFY_IS_TRUE(wcscmp(safe_cast<Platform::String^>(button->Tag)->Data(), L"new") == 0);
+            });
+        }
+
         #pragma endregion
 
     }
